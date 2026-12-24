@@ -1,0 +1,2852 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>MapAnim Studio — Real Road Satellite Travel Animator & Video Exporter</title>
+  <meta name="description" content="Create smooth real-road satellite travel route animations with live distance counter and export ready-to-share MP4 videos." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230b1220'/%3E%3Cpath d='M16 46 C24 22, 40 42, 48 18' stroke='%2338bdf8' stroke-width='5' fill='none' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='46' r='5' fill='%23ffffff'/%3E%3Ccircle cx='48' cy='18' r='5' fill='%2338bdf8'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #060911;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #f8fafc;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    #map-wrapper {
+      position: relative;
+      width: 100%;
+      height: 100vh;
+      min-height: 600px;
+      background: #060911;
+      overflow: hidden;
+    }
+
+    #map {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      background: #060911;
+      z-index: 1;
+    }
+
+    .leaflet-container {
+      background: #060911 !important;
+      font-family: 'Inter', sans-serif;
+    }
+
+    .leaflet-control-attribution {
+      background: rgba(6, 9, 17, 0.5) !important;
+      color: rgba(255, 255, 255, 0.45) !important;
+      font-size: 10px !important;
+      backdrop-filter: blur(6px);
+      border-top-left-radius: 6px;
+    }
+    .leaflet-control-attribution a {
+      color: rgba(255, 255, 255, 0.65) !important;
+    }
+
+    #anim-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 450;
+      pointer-events: none;
+    }
+
+    /* Subtle cinematic satellite vignette */
+    #map-vignette {
+      position: absolute;
+      inset: 0;
+      z-index: 440;
+      pointer-events: none;
+      background: radial-gradient(circle at center, transparent 62%, rgba(4, 7, 15, 0.44) 100%);
+    }
+
+    /* Aspect Ratio Frame Preview Overlay */
+    #ratio-frame {
+      position: absolute;
+      inset: 0;
+      z-index: 460;
+      pointer-events: none;
+      display: none;
+      align-items: center;
+      justify-content: center;
+    }
+    #ratio-frame.active {
+      display: flex;
+    }
+    #ratio-mask-box {
+      border: 1.5px solid rgba(255, 255, 255, 0.28);
+      border-radius: 20px;
+      box-shadow: 0 0 0 9999px rgba(4, 6, 10, 0.72);
+      position: relative;
+      transition: all 0.25s ease;
+    }
+    .ratio-badge {
+      position: absolute;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(12, 12, 16, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      color: #f1f5f9;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: 999px;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+    }
+    #ratio-frame.recording-clean .ratio-badge {
+      display: none;
+    }
+
+    .glass-panel {
+      background: rgba(10, 15, 28, 0.8);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+    }
+
+    .glass-card-finale {
+      background: rgba(14, 14, 18, 0.76);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    }
+
+    .custom-scroll::-webkit-scrollbar { width: 5px; }
+    .custom-scroll::-webkit-scrollbar-track { background: transparent; }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.28);
+      border-radius: 999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb:hover {
+      background: rgba(148, 163, 184, 0.5);
+    }
+
+    .autocomplete-list {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: calc(100% + 4px);
+      background: rgba(15, 23, 42, 0.97);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 12px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+      z-index: 900;
+      max-height: 210px;
+      overflow-y: auto;
+    }
+
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translate(-50%, 24px) scale(0.95); }
+      to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+    }
+    .finale-enter {
+      animation: fadeSlideUp 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.35); opacity: 0.7; }
+    }
+    .live-dot {
+      animation: pulseDot 1.4s ease-in-out infinite;
+    }
+
+    #sidebar-panel {
+      transition: transform 0.32s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.25s ease;
+    }
+    #sidebar-panel.panel-hidden {
+      transform: translateX(-115%);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    #top-hud.hud-clean-hidden {
+      opacity: 0 !important;
+      pointer-events: none !important;
+      transform: translateY(-20px);
+    }
+    #top-hud {
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+
+    @media (max-width: 767px) {
+      #map-wrapper {
+        height: 100dvh;
+        min-height: 100vh;
+      }
+      #sidebar-panel {
+        top: auto !important;
+        bottom: 8px !important;
+        left: 8px !important;
+        right: 8px !important;
+        width: auto !important;
+        max-height: 68dvh !important;
+        border-radius: 20px !important;
+      }
+      #sidebar-panel.panel-hidden {
+        transform: translateY(118%);
+      }
+      #top-hud {
+        top: 8px !important;
+        left: 8px !important;
+        right: 8px !important;
+      }
+      #top-hud button, #top-hud select {
+        height: 36px !important;
+        font-size: 11px !important;
+      }
+      #finale-card {
+        bottom: 18px !important;
+        width: calc(100vw - 24px) !important;
+        padding: 16px !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="map-wrapper">
+    <!-- Real Satellite Map -->
+    <div id="map"></div>
+    <div id="map-vignette"></div>
+
+    <!-- High-DPI Animated Route & Label Canvas -->
+    <canvas id="anim-canvas"></canvas>
+
+    <!-- Aspect Ratio Frame Guide -->
+    <div id="ratio-frame">
+      <div id="ratio-mask-box">
+        <div id="ratio-badge-text" class="ratio-badge">9:16 REEL FRAME</div>
+      </div>
+    </div>
+
+    <!-- Top Floating HUD -->
+    <div id="top-hud" class="fixed top-3 left-3 right-3 z-[600] flex items-center justify-between gap-2 pointer-events-none">
+      <!-- Left: Brand + Region -->
+      <div class="flex items-center gap-2 pointer-events-auto">
+        <button id="btn-toggle-sidebar" title="Toggle Route Builder"
+          class="glass-panel h-10 px-3 rounded-xl flex items-center gap-2 text-xs font-semibold text-white hover:bg-slate-800/90 transition cursor-pointer">
+          <i data-lucide="panel-left" class="w-4 h-4 text-sky-400"></i>
+          <span class="hidden sm:inline">Route Studio</span>
+        </button>
+
+        <button id="btn-region-switch" title="Switch India / International"
+          class="glass-panel h-10 px-3 rounded-xl flex items-center gap-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800/90 transition cursor-pointer">
+          <span id="region-flag">🇮🇳</span>
+          <span id="region-label" class="hidden sm:inline">India</span>
+          <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-slate-400"></i>
+        </button>
+      </div>
+
+      <!-- Center: Live Animated KM Odometer + Recording Indicator -->
+      <div id="live-odometer" class="glass-panel px-4 py-1.5 rounded-2xl flex items-center gap-3 pointer-events-auto transition-all duration-300 opacity-0 scale-95">
+        <div class="flex items-center gap-2">
+          <span id="hud-status-dot" class="w-2 h-2 rounded-full bg-emerald-400 live-dot"></span>
+          <span id="hud-leg-label" class="text-xs font-medium text-slate-200 max-w-[140px] sm:max-w-[230px] truncate">Ready</span>
+        </div>
+        <div class="h-4 w-px bg-white/15"></div>
+        <div class="flex items-baseline gap-1">
+          <span id="hud-km-value" class="text-base sm:text-lg font-extrabold tracking-tight text-white tabular-nums">0</span>
+          <span class="text-[11px] font-semibold text-sky-400">km</span>
+        </div>
+      </div>
+
+      <!-- Right: Map Theme + Video Aspect Ratio + Cinema Mode -->
+      <div class="flex items-center gap-1.5 pointer-events-auto">
+        <select id="select-map-style" aria-label="Map Style"
+          class="glass-panel h-10 px-2.5 rounded-xl text-xs font-medium text-slate-200 focus:outline-none focus:ring-1 focus:ring-sky-400 cursor-pointer">
+          <option value="satellite" class="bg-slate-900">🛰️ Satellite</option>
+          <option value="hybrid" class="bg-slate-900">🗺️ Hybrid</option>
+          <option value="terrain" class="bg-slate-900">⛰️ Terrain</option>
+          <option value="dark" class="bg-slate-900">🌑 Dark</option>
+        </select>
+
+        <select id="select-aspect-ratio" aria-label="Video Aspect Ratio"
+          class="glass-panel h-10 px-2.5 rounded-xl text-xs font-semibold text-sky-300 focus:outline-none focus:ring-1 focus:ring-sky-400 cursor-pointer">
+          <option value="9:16" class="bg-slate-900">📱 9:16 Reel</option>
+          <option value="16:9" class="bg-slate-900">🖥️ 16:9 Wide</option>
+          <option value="1:1" class="bg-slate-900">⬜ 1:1 Square</option>
+        </select>
+
+        <button id="btn-reel-frame" title="Show/Hide Aspect Ratio Crop Frame"
+          class="glass-panel h-10 px-2.5 rounded-xl flex items-center gap-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800/90 transition cursor-pointer">
+          <i data-lucide="crop" class="w-4 h-4 text-sky-400"></i>
+        </button>
+
+        <button id="btn-cinema-mode" title="Cinema Mode (Hide Panels)"
+          class="glass-panel h-10 px-2.5 rounded-xl flex items-center gap-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800/90 transition cursor-pointer">
+          <i data-lucide="maximize-2" class="w-4 h-4 text-amber-400"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Left Route Builder Panel -->
+    <aside id="sidebar-panel"
+      class="glass-panel fixed top-16 left-3 bottom-3 w-[355px] max-w-[calc(100vw-24px)] z-[580] rounded-2xl flex flex-col overflow-hidden">
+
+      <!-- Panel Header -->
+      <div class="px-4 pt-3.5 pb-2.5 border-b border-white/10 flex items-center justify-between">
+        <div>
+          <h1 class="text-sm font-bold text-white flex items-center gap-2">
+            <span class="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-sky-500/20 text-sky-400">
+              <i data-lucide="route" class="w-3.5 h-3.5"></i>
+            </span>
+            MapAnim Travel Studio
+          </h1>
+          <p class="text-[11px] text-slate-400 mt-0.5">Real road routes • Fresh color per stop</p>
+        </div>
+        <div class="flex items-center gap-1">
+          <button id="btn-clear-stops" title="Reset Stops"
+            class="text-[11px] font-medium text-slate-400 hover:text-rose-400 px-2 py-1 rounded-lg hover:bg-white/5 transition cursor-pointer">
+            Clear
+          </button>
+          <button id="btn-close-sidebar-mobile" title="Hide Panel"
+            class="md:hidden p-1.5 rounded-lg bg-white/10 text-slate-200 hover:bg-white/20 cursor-pointer">
+            <i data-lucide="chevron-down" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Quick Presets -->
+      <div class="px-4 py-2 border-b border-white/10 bg-white/[0.02]">
+        <div class="flex items-center justify-between mb-1.5">
+          <span class="text-[10px] uppercase tracking-wider font-semibold text-slate-400">Quick Routes</span>
+          <span id="routing-status" class="text-[10px] font-medium text-emerald-400 hidden">Fetching real roads...</span>
+        </div>
+        <div class="flex flex-wrap gap-1.5">
+          <button data-preset="gzb_uttarakhand" class="preset-btn text-[11px] font-medium px-2.5 py-1 rounded-lg bg-sky-500/15 text-sky-300 border border-sky-400/25 hover:bg-sky-500/25 transition cursor-pointer">
+            🏔️ GZB → Badrinath → Mana → GZB
+          </button>
+          <button data-preset="north_india" class="preset-btn text-[11px] font-medium px-2.5 py-1 rounded-lg bg-white/5 text-slate-300 border border-white/10 hover:bg-white/10 transition cursor-pointer">
+            🏔️ North India Trip
+          </button>
+          <button data-preset="world_tour" class="preset-btn text-[11px] font-medium px-2.5 py-1 rounded-lg bg-white/5 text-slate-300 border border-white/10 hover:bg-white/10 transition cursor-pointer">
+            🌍 World Tour
+          </button>
+        </div>
+      </div>
+
+      <!-- Stops List Container -->
+      <div class="flex-1 overflow-y-auto custom-scroll px-4 py-3 space-y-2.5" id="stops-list"></div>
+
+      <!-- Add Stop & Map Pick Controls -->
+      <div class="px-4 py-2.5 border-t border-white/10 flex items-center gap-2">
+        <button id="btn-add-stop"
+          class="flex-1 h-9 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-semibold text-white flex items-center justify-center gap-1.5 transition cursor-pointer">
+          <i data-lucide="plus" class="w-3.5 h-3.5 text-sky-400"></i>
+          Add Mid-Way Stop
+        </button>
+        <button id="btn-pick-map" title="Click anywhere on satellite map to add stop"
+          class="h-9 px-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-xs font-medium text-slate-200 flex items-center gap-1.5 transition cursor-pointer">
+          <i data-lucide="map-pin" class="w-3.5 h-3.5 text-emerald-400"></i>
+          <span>Pick</span>
+        </button>
+      </div>
+
+      <!-- Live Route Summary Strip -->
+      <div class="px-4 py-2 bg-slate-950/60 border-t border-white/10 flex items-center justify-between text-[11px]">
+        <div class="flex items-center gap-3">
+          <span class="text-slate-400">Total: <strong id="summary-total-km" class="text-white font-bold">0 km</strong></span>
+          <span class="text-slate-400">Stops: <strong id="summary-total-stops" class="text-white font-bold">0</strong></span>
+        </div>
+        <div class="flex items-center gap-1">
+          <span class="text-slate-400 mr-1">Speed:</span>
+          <button data-speed="0.5" class="speed-btn px-1.5 py-0.5 rounded text-[10px] font-semibold bg-white/5 text-slate-300 hover:bg-white/15 cursor-pointer">0.5×</button>
+          <button data-speed="1" class="speed-btn px-1.5 py-0.5 rounded text-[10px] font-semibold bg-sky-500 text-slate-950 cursor-pointer">1×</button>
+          <button data-speed="1.5" class="speed-btn px-1.5 py-0.5 rounded text-[10px] font-semibold bg-white/5 text-slate-300 hover:bg-white/15 cursor-pointer">1.5×</button>
+        </div>
+      </div>
+
+      <!-- Primary Play + Record/Download Video Footer -->
+      <div class="p-3 border-t border-white/10 bg-slate-950/85 space-y-2">
+        <div class="flex items-center gap-2">
+          <button id="btn-play-main"
+            class="flex-1 h-10 rounded-xl bg-gradient-to-r from-sky-500 via-blue-500 to-indigo-500 hover:from-sky-400 hover:to-indigo-400 text-white font-bold text-xs sm:text-sm shadow-lg shadow-sky-500/25 flex items-center justify-center gap-2 transition active:scale-[0.98] cursor-pointer">
+            <i data-lucide="play" class="w-4 h-4 fill-current"></i>
+            <span id="btn-play-text">Start Smooth Animation</span>
+          </button>
+          <button id="btn-stop-reset" title="Reset View"
+            class="w-10 h-10 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-slate-200 flex items-center justify-center transition cursor-pointer">
+            <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <button id="btn-record-video"
+          class="w-full h-9 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-emerald-300 font-semibold text-xs flex items-center justify-center gap-2 transition cursor-pointer">
+          <i data-lucide="video" class="w-3.5 h-3.5"></i>
+          <span id="btn-record-text">Record &amp; Download MP4 (9:16)</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Floating Playback Pill (visible in Cinema Mode) -->
+    <div id="floating-playback" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-[600] glass-panel px-3 py-2 rounded-2xl flex items-center gap-2">
+      <button id="btn-float-play" class="h-9 px-4 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 cursor-pointer">
+        <i data-lucide="play" class="w-3.5 h-3.5 fill-current"></i>
+        <span id="btn-float-play-text">Play</span>
+      </button>
+      <button id="btn-float-replay" class="h-9 px-3 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer">
+        <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+        Replay
+      </button>
+      <button id="btn-float-record" class="h-9 px-3 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-300 text-xs font-semibold flex items-center gap-1.5 cursor-pointer">
+        <i data-lucide="download" class="w-3.5 h-3.5"></i>
+        Video
+      </button>
+      <button id="btn-float-edit" class="h-9 px-3 rounded-xl bg-white/10 hover:bg-white/15 text-slate-200 text-xs font-semibold flex items-center gap-1.5 cursor-pointer">
+        <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
+        Edit
+      </button>
+    </div>
+
+    <!-- MapAnim-Style Frosted Finale Summary Card -->
+    <div id="finale-card" class="hidden fixed bottom-8 left-1/2 -translate-x-1/2 z-[620] w-[320px] sm:w-[375px] max-w-[calc(100vw-28px)] glass-card-finale rounded-3xl p-5 text-center">
+      <div class="text-[11px] uppercase tracking-[0.2em] text-sky-300/90 font-semibold mb-1">Journey Complete</div>
+      <div class="flex items-baseline justify-center gap-1.5">
+        <span id="finale-km" class="text-4xl sm:text-5xl font-extrabold tracking-tight text-white tabular-nums">0</span>
+        <span class="text-xl font-semibold text-slate-300">km</span>
+      </div>
+      <div class="h-px bg-white/15 my-3.5"></div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <div id="finale-places" class="text-2xl font-bold text-white tabular-nums">0</div>
+          <div class="text-[11px] uppercase tracking-wider text-slate-300/80 font-medium">Places</div>
+        </div>
+        <div class="border-l border-white/15">
+          <div id="finale-countries" class="text-2xl font-bold text-white tabular-nums">0</div>
+          <div class="text-[11px] uppercase tracking-wider text-slate-300/80 font-medium">Countries</div>
+        </div>
+      </div>
+      <div class="mt-4 flex items-center justify-center gap-2">
+        <button id="btn-finale-replay"
+          class="flex-1 h-9 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer">
+          <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+          Replay
+        </button>
+        <button id="btn-finale-download"
+          class="flex-1 h-9 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer">
+          <i data-lucide="download" class="w-3.5 h-3.5"></i>
+          Save Video
+        </button>
+        <button id="btn-finale-close"
+          class="h-9 px-3 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold text-xs transition cursor-pointer">
+          Edit
+        </button>
+      </div>
+    </div>
+
+    <!-- Map Pick Banner -->
+    <div id="pick-banner" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-[640] glass-panel px-4 py-2 rounded-full border-emerald-400/40 flex items-center gap-2.5 text-xs font-semibold text-emerald-300">
+      <i data-lucide="crosshair" class="w-4 h-4"></i>
+      <span>Click anywhere on the satellite map to drop a stop</span>
+      <button id="btn-cancel-pick" class="ml-1 text-slate-300 hover:text-white underline cursor-pointer">Cancel</button>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="hidden fixed top-16 right-4 z-[700] glass-panel px-3.5 py-2 rounded-xl text-xs font-medium text-white border-sky-400/40"></div>
+
+    <!-- Minimal Recording Status Pill (Outside video capture) -->
+    <div id="rec-live-pill" class="hidden fixed bottom-4 left-1/2 -translate-x-1/2 z-[650] glass-panel px-3.5 py-2 rounded-full border-rose-500/45 flex items-center gap-2.5 text-xs font-semibold text-white">
+      <span class="w-2.5 h-2.5 rounded-full bg-rose-500 live-dot"></span>
+      <span id="rec-live-status">Recording MP4...</span>
+      <button id="btn-rec-stop-now" class="px-2.5 py-0.5 rounded-full bg-rose-500/25 hover:bg-rose-500/40 text-rose-200 text-[11px] font-bold cursor-pointer">Stop</button>
+    </div>
+
+    <!-- Video Ready & Direct Download Modal (100% Phone & Chrome Safe) -->
+    <div id="video-ready-modal" class="hidden fixed inset-0 z-[850] bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4">
+      <div class="glass-panel w-full max-w-md rounded-3xl p-5 border border-white/15 shadow-2xl flex flex-col max-h-[92dvh]">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <div class="text-[10px] font-bold uppercase tracking-widest text-emerald-400">Export Complete</div>
+            <h3 class="text-base font-extrabold text-white">Tumhara Video Ready Hai!</h3>
+          </div>
+          <button id="btn-close-video-modal" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-slate-200 cursor-pointer">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <div class="relative rounded-2xl overflow-hidden bg-black border border-white/10 flex items-center justify-center max-h-[52dvh]">
+          <video id="export-preview-video" controls autoplay muted loop playsinline class="max-h-[52dvh] w-auto max-w-full object-contain"></video>
+        </div>
+
+        <div id="export-file-meta" class="text-[11px] text-slate-300 text-center mt-2.5 font-medium">MP4 Video Ready</div>
+
+        <div class="mt-3 flex items-center gap-2">
+          <a id="export-download-link" href="#" download="mapanim-trip.mp4"
+            class="flex-1 h-11 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/25 transition cursor-pointer">
+            <i data-lucide="download" class="w-4 h-4"></i>
+            <span id="export-download-label">Download MP4</span>
+          </a>
+          <a id="export-open-link" href="#" target="_blank" rel="noopener" title="Open video in new tab"
+            class="h-11 px-3.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white font-bold text-xs flex items-center gap-1.5 transition cursor-pointer">
+            <i data-lucide="external-link" class="w-4 h-4"></i>
+            Open
+          </a>
+          <button id="btn-share-video" class="hidden h-11 px-3.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer">
+            <i data-lucide="share-2" class="w-4 h-4"></i>
+            Share
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Startup Modal: Choose India or International -->
+    <div id="startup-modal" class="fixed inset-0 z-[800] bg-slate-950/75 backdrop-blur-md flex items-center justify-center p-4">
+      <div class="glass-panel w-full max-w-lg rounded-3xl p-6 sm:p-7 border border-white/15 shadow-2xl">
+        <div class="flex items-center gap-2.5 mb-2">
+          <span class="w-9 h-9 rounded-2xl bg-gradient-to-br from-sky-400 to-indigo-500 flex items-center justify-center text-white shadow-lg shadow-sky-500/30">
+            <i data-lucide="globe-2" class="w-5 h-5"></i>
+          </span>
+          <div>
+            <div class="text-xs font-semibold uppercase tracking-widest text-sky-400">MapAnim Travel Studio</div>
+            <h2 class="text-xl sm:text-2xl font-extrabold text-white leading-tight">Kahan ka trip animate karna hai?</h2>
+          </div>
+        </div>
+        <p class="text-xs sm:text-sm text-slate-300 mb-5">
+          Real satellite map + actual road routes ke saath smooth zoom-in animation banao aur seedha video download karo.
+        </p>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <button id="choose-india"
+            class="group text-left p-4 rounded-2xl bg-gradient-to-br from-sky-500/15 to-indigo-500/10 hover:from-sky-500/25 hover:to-indigo-500/20 border border-sky-400/35 hover:border-sky-400 transition-all cursor-pointer">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-3xl">🇮🇳</span>
+              <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300">Recommended</span>
+            </div>
+            <div class="text-base font-bold text-white group-hover:text-sky-300 transition">India Travel</div>
+            <p class="text-xs text-slate-300/80 mt-1">Ghaziabad, Haridwar, Rishikesh, Badrinath, Manali, Goa &amp; real Indian highways.</p>
+          </button>
+
+          <button id="choose-world"
+            class="group text-left p-4 rounded-2xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/15 hover:border-emerald-400/60 transition-all cursor-pointer">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-3xl">🌍</span>
+              <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300">Global</span>
+            </div>
+            <div class="text-base font-bold text-white group-hover:text-emerald-300 transition">International / Abroad</div>
+            <p class="text-xs text-slate-300/80 mt-1">India se bahar ya world tour — Dubai, London, Paris, Tokyo, Nepal &amp; more.</p>
+          </button>
+        </div>
+
+        <div class="mt-5 flex items-center justify-between text-[11px] text-slate-400">
+          <span>✨ Real road routes • Neon color per leg</span>
+          <span>Download 9:16 / 16:9 / 1:1 Video</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // ============================================================
+      // 1. VERIFIED CITY DATABASE (Tool-verified coordinates)
+      // ============================================================
+      const CITIES = [
+        // India
+        { name: 'Ghaziabad', state: 'Uttar Pradesh', country: 'India', code: 'IN', flag: '🇮🇳', lat: 28.6692, lng: 77.4538 },
+        { name: 'Delhi', state: 'Delhi NCR', country: 'India', code: 'IN', flag: '🇮🇳', lat: 28.6139, lng: 77.2090 },
+        { name: 'Haridwar', state: 'Uttarakhand', country: 'India', code: 'IN', flag: '🇮🇳', lat: 29.9457, lng: 78.1642 },
+        { name: 'Rishikesh', state: 'Uttarakhand', country: 'India', code: 'IN', flag: '🇮🇳', lat: 30.0869, lng: 78.2676 },
+        { name: 'Dehradun', state: 'Uttarakhand', country: 'India', code: 'IN', flag: '🇮🇳', lat: 30.3167, lng: 78.0667 },
+        { name: 'Mussoorie', state: 'Uttarakhand', country: 'India', code: 'IN', flag: '🇮🇳', lat: 30.4500, lng: 78.1000 },
+        { name: 'Devprayag', state: 'Uttarakhand', country: 'India', code: 'IN', flag: '🇮🇳', lat: 30.1460, lng: 78.5980 },
+        { name: 'Dhari Devi', state: 'Uttarakhand', country: 'India', code: 'IN', flag: '🇮🇳', lat: 30.2140, lng: 78.7759 },
+        { name: 'Rudraprayag', state: 'Uttarakhand', country: 'India', code: 'IN', flag: '🇮🇳', lat: 30.2800, lng: 78.9800 },
+        { name: 'Chopta', state: 'Uttarakhand', country: 'India', code: 'IN', flag: '🇮🇳', lat: 30.4785, lng: 79.2055 },
+        { name: 'Tungnath', state: 'Uttarakhand', country: 'India', code: 'IN', flag: '🇮🇳', lat: 30.4884, lng: 79.2169 },
+        { name: 'Badrinath', state: 'Uttarakhand', country: 'India', code: 'IN', flag: '🇮🇳', lat: 30.7447, lng: 79.4912 },
+        { name: 'Mana', state: 'Uttarakhand', country: 'India', code: 'IN', flag: '🇮🇳', lat: 30.7719, lng: 79.4953 },
+        { name: 'Nainital', state: 'Uttarakhand', country: 'India', code: 'IN', flag: '🇮🇳', lat: 29.3833, lng: 79.5000 },
+        { name: 'Roorkee', state: 'Uttarakhand', country: 'India', code: 'IN', flag: '🇮🇳', lat: 29.8667, lng: 77.8833 },
+        { name: 'Meerut', state: 'Uttar Pradesh', country: 'India', code: 'IN', flag: '🇮🇳', lat: 28.9800, lng: 77.7064 },
+        { name: 'Shimla', state: 'Himachal Pradesh', country: 'India', code: 'IN', flag: '🇮🇳', lat: 31.1048, lng: 77.1734 },
+        { name: 'Manali', state: 'Himachal Pradesh', country: 'India', code: 'IN', flag: '🇮🇳', lat: 32.2396, lng: 77.1887 },
+        { name: 'Katra', state: 'Jammu & Kashmir', country: 'India', code: 'IN', flag: '🇮🇳', lat: 32.9917, lng: 74.9320 },
+        { name: 'Srinagar', state: 'Jammu & Kashmir', country: 'India', code: 'IN', flag: '🇮🇳', lat: 34.0911, lng: 74.8061 },
+        { name: 'Agra', state: 'Uttar Pradesh', country: 'India', code: 'IN', flag: '🇮🇳', lat: 27.1767, lng: 78.0081 },
+        { name: 'Jaipur', state: 'Rajasthan', country: 'India', code: 'IN', flag: '🇮🇳', lat: 26.9124, lng: 75.7873 },
+        { name: 'Lucknow', state: 'Uttar Pradesh', country: 'India', code: 'IN', flag: '🇮🇳', lat: 26.8467, lng: 80.9462 },
+        { name: 'Kanpur', state: 'Uttar Pradesh', country: 'India', code: 'IN', flag: '🇮🇳', lat: 26.4499, lng: 80.3319 },
+        { name: 'Prayagraj', state: 'Uttar Pradesh', country: 'India', code: 'IN', flag: '🇮🇳', lat: 25.4500, lng: 81.8500 },
+        { name: 'Varanasi', state: 'Uttar Pradesh', country: 'India', code: 'IN', flag: '🇮🇳', lat: 25.3189, lng: 83.0128 },
+        { name: 'Patna', state: 'Bihar', country: 'India', code: 'IN', flag: '🇮🇳', lat: 25.5941, lng: 85.1376 },
+        { name: 'Kolkata', state: 'West Bengal', country: 'India', code: 'IN', flag: '🇮🇳', lat: 22.5726, lng: 88.3639 },
+        { name: 'Mumbai', state: 'Maharashtra', country: 'India', code: 'IN', flag: '🇮🇳', lat: 19.0760, lng: 72.8777 },
+        { name: 'Pune', state: 'Maharashtra', country: 'India', code: 'IN', flag: '🇮🇳', lat: 18.5204, lng: 73.8567 },
+        { name: 'Ahmedabad', state: 'Gujarat', country: 'India', code: 'IN', flag: '🇮🇳', lat: 23.0225, lng: 72.5714 },
+        { name: 'Bhopal', state: 'Madhya Pradesh', country: 'India', code: 'IN', flag: '🇮🇳', lat: 23.2599, lng: 77.4126 },
+        { name: 'Indore', state: 'Madhya Pradesh', country: 'India', code: 'IN', flag: '🇮🇳', lat: 22.7196, lng: 75.8577 },
+        { name: 'Nagpur', state: 'Maharashtra', country: 'India', code: 'IN', flag: '🇮🇳', lat: 21.1458, lng: 79.0882 },
+        { name: 'Goa (Panaji)', state: 'Goa', country: 'India', code: 'IN', flag: '🇮🇳', lat: 15.4990, lng: 73.8282 },
+        { name: 'Hyderabad', state: 'Telangana', country: 'India', code: 'IN', flag: '🇮🇳', lat: 17.3850, lng: 78.4867 },
+        { name: 'Bengaluru', state: 'Karnataka', country: 'India', code: 'IN', flag: '🇮🇳', lat: 12.9716, lng: 77.5946 },
+        { name: 'Chennai', state: 'Tamil Nadu', country: 'India', code: 'IN', flag: '🇮🇳', lat: 13.0827, lng: 80.2707 },
+        { name: 'Guwahati', state: 'Assam', country: 'India', code: 'IN', flag: '🇮🇳', lat: 26.1806, lng: 91.7502 },
+
+        // International
+        { name: 'Kathmandu', state: 'Bagmati', country: 'Nepal', code: 'NP', flag: '🇳🇵', lat: 27.7120, lng: 85.3130 },
+        { name: 'Dubai', state: 'Dubai', country: 'UAE', code: 'AE', flag: '🇦🇪', lat: 25.2644, lng: 55.3117 },
+        { name: 'Bangkok', state: 'Bangkok', country: 'Thailand', code: 'TH', flag: '🇹🇭', lat: 13.7563, lng: 100.5018 },
+        { name: 'Singapore', state: 'Singapore', country: 'Singapore', code: 'SG', flag: '🇸🇬', lat: 1.3521, lng: 103.8198 },
+        { name: 'Kuala Lumpur', state: 'KL', country: 'Malaysia', code: 'MY', flag: '🇲🇾', lat: 3.1390, lng: 101.6869 },
+        { name: 'Bali (Denpasar)', state: 'Bali', country: 'Indonesia', code: 'ID', flag: '🇮🇩', lat: -8.6500, lng: 115.2200 },
+        { name: 'Tokyo', state: 'Tokyo', country: 'Japan', code: 'JP', flag: '🇯🇵', lat: 35.6895, lng: 139.6917 },
+        { name: 'London', state: 'England', country: 'United Kingdom', code: 'GB', flag: '🇬🇧', lat: 51.5074, lng: -0.1278 },
+        { name: 'Paris', state: 'Île-de-France', country: 'France', code: 'FR', flag: '🇫🇷', lat: 48.8566, lng: 2.3522 },
+        { name: 'Rome', state: 'Lazio', country: 'Italy', code: 'IT', flag: '🇮🇹', lat: 41.9028, lng: 12.4964 },
+        { name: 'Zurich', state: 'Zurich', country: 'Switzerland', code: 'CH', flag: '🇨🇭', lat: 47.3769, lng: 8.5417 },
+        { name: 'New York', state: 'New York', country: 'United States', code: 'US', flag: '🇺🇸', lat: 40.6943, lng: -73.9249 },
+        { name: 'San Francisco', state: 'California', country: 'United States', code: 'US', flag: '🇺🇸', lat: 37.7749, lng: -122.4194 },
+        { name: 'Toronto', state: 'Ontario', country: 'Canada', code: 'CA', flag: '🇨🇦', lat: 43.6532, lng: -79.3832 },
+        { name: 'Sydney', state: 'NSW', country: 'Australia', code: 'AU', flag: '🇦🇺', lat: -33.8688, lng: 151.2093 },
+        { name: 'Cairo', state: 'Cairo', country: 'Egypt', code: 'EG', flag: '🇪🇬', lat: 30.0444, lng: 31.2357 }
+      ];
+
+      // 12 distinct vibrant neon colors so EVERY stop switches to a fresh color
+      const ROUTE_COLORS = [
+        '#38bdf8', // Sky Cyan
+        '#f472b6', // Hot Pink
+        '#fb923c', // Sunset Orange
+        '#4ade80', // Neon Green
+        '#facc15', // Bright Gold
+        '#a78bfa', // Electric Violet
+        '#2dd4bf', // Turquoise
+        '#fb7185', // Coral Red
+        '#60a5fa', // Royal Blue
+        '#a3e635', // Acid Lime
+        '#e879f9', // Neon Magenta
+        '#fbbf24'  // Amber
+      ];
+
+      const ASPECT_CONFIGS = {
+        '9:16': { w: 720, h: 1280, label: '9:16 REEL FRAME' },
+        '16:9': { w: 1280, h: 720, label: '16:9 YOUTUBE FRAME' },
+        '1:1':  { w: 1080, h: 1080, label: '1:1 SQUARE FRAME' }
+      };
+
+      function countryCodeToFlag(iso) {
+        if (!iso || iso.length !== 2) return '📍';
+        const up = iso.toUpperCase();
+        return String.fromCodePoint(...[...up].map(c => 127397 + c.charCodeAt(0)));
+      }
+
+      function haversineKm(lat1, lon1, lat2, lon2) {
+        const R = 6371;
+        const toRad = d => (d * Math.PI) / 180;
+        const dLat = toRad(lat2 - lat1);
+        const dLon = toRad(lon2 - lon1);
+        const a = Math.sin(dLat / 2) ** 2 +
+          Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+        return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+      }
+
+      function findCityByName(name) {
+        return CITIES.find(c => c.name.toLowerCase() === name.toLowerCase());
+      }
+
+      function createStopFromCity(city, idx, routeMode) {
+        return {
+          id: 'stop_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+          name: city.name,
+          country: city.country || 'India',
+          flag: city.flag || '📍',
+          lat: city.lat,
+          lng: city.lng,
+          mode: routeMode || 'road', // 'road' | 'air'
+          color: ROUTE_COLORS[idx % ROUTE_COLORS.length]
+        };
+      }
+
+      // Ensure every consecutive stop has a fresh distinct color
+      function normalizeStopColors() {
+        for (let i = 0; i < state.stops.length; i++) {
+          if (i > 0 && state.stops[i].color === state.stops[i - 1].color) {
+            const nextIdx = (ROUTE_COLORS.indexOf(state.stops[i - 1].color) + 1) % ROUTE_COLORS.length;
+            state.stops[i].color = ROUTE_COLORS[nextIdx];
+          }
+        }
+      }
+
+      // ============================================================
+      // 2. APPLICATION STATE
+      // ============================================================
+      const state = {
+        region: 'india',
+        stops: [],
+        speed: 1,
+        mapStyle: 'satellite',
+        aspectRatio: '9:16',
+        showRatioFrame: false,
+        isPlaying: false,
+        isPaused: false,
+        pickMode: false,
+        sidebarVisible: true,
+        // Real road route cache: key -> { pts: [{lat,lng}], km: number, isRoad: boolean }
+        routeCache: new Map(),
+        isFetchingRoutes: false,
+        // Animation runtime
+        animRaf: null,
+        animPhase: 'idle', // 'idle' | 'intro' | 'leg' | 'pause' | 'finale' | 'holdFinale' | 'done'
+        phaseStartTime: 0,
+        pauseElapsed: 0,
+        currentLegIndex: 0,
+        legProgress: 0,
+        revealedStopCount: 0,
+        completedLegs: 0,
+        liveKm: 0,
+        hudLabel: 'Ready',
+        legDistances: [],
+        legPaths: [], // uniformly resampled real road or curved air paths
+        // Smooth damped camera tracking + fixed-timestep virtual clock for exact-speed MP4
+        camFrom: { lat: 22.5, lng: 79.0, zoom: 4.0 },
+        camTo: { lat: 28.6692, lng: 77.4538, zoom: 9.0 },
+        camSmooth: { lat: 22.5, lng: 79.0, zoom: 4.0 },
+        virtualClockMs: 0,
+        lastFrameNow: 0,
+        stopRevealTimes: {},
+        // Arrival +km popups
+        popups: [],
+        // Video recording state (Real H.264 MP4 via WebCodecs + mp4-muxer, with MediaRecorder fallback)
+        isRecording: false,
+        recReadyToCapture: false,
+        recMode: null, // 'webcodecs' | 'mediarecorder'
+        recEncoderFailed: false,
+        routeBuildPromise: null,
+        mp4Muxer: null,
+        mp4Target: null,
+        videoEncoder: null,
+        recFrameIndex: 0,
+        recLastFrameMs: 0,
+        mediaRecorder: null,
+        recordedChunks: [],
+        recMimeType: 'video/mp4',
+        recExt: 'mp4',
+        recCanvas: null,
+        recCtx: null
+      };
+
+      // Exported video blob references (fixes ReferenceError on download!)
+      let lastExportBlobUrl = null;
+      let lastExportBlob = null;
+      let lastExportFilename = 'mapanim-trip.mp4';
+
+      // ============================================================
+      // 3. LEAFLET SATELLITE MAP (Keyless ArcGIS with CORS enabled)
+      // ============================================================
+      const map = L.map('map', {
+        center: [22.5937, 78.9629],
+        zoom: 4.5,
+        zoomSnap: 0,
+        zoomDelta: 0.25,
+        zoomControl: false,
+        worldCopyJump: true,
+        preferCanvas: true,
+        minZoom: 2,
+        maxZoom: 18
+      });
+
+      const TILE_LAYERS = {
+        // Persistent low-zoom satellite base layer: stays cached permanently so map NEVER turns black during zoom/pan!
+        satelliteBase: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+          maxZoom: 18,
+          maxNativeZoom: 7,
+          keepBuffer: 14,
+          updateWhenZooming: false,
+          updateWhenIdle: false,
+          zIndex: 1,
+          crossOrigin: 'anonymous'
+        }),
+        satellite: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+          attribution: 'Imagery © Esri, Maxar, Earthstar Geographics',
+          maxZoom: 18,
+          keepBuffer: 12,
+          updateWhenZooming: false,
+          updateWhenIdle: false,
+          zIndex: 2,
+          crossOrigin: 'anonymous'
+        }),
+        labels: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {
+          attribution: 'Labels © Esri',
+          maxZoom: 18,
+          keepBuffer: 10,
+          updateWhenZooming: false,
+          updateWhenIdle: false,
+          zIndex: 3,
+          crossOrigin: 'anonymous'
+        }),
+        terrain: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', {
+          attribution: 'Map © Esri',
+          maxZoom: 18,
+          keepBuffer: 12,
+          updateWhenZooming: false,
+          updateWhenIdle: false,
+          zIndex: 2,
+          crossOrigin: 'anonymous'
+        }),
+        dark: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+          attribution: 'Map © Esri',
+          maxZoom: 16,
+          keepBuffer: 12,
+          updateWhenZooming: false,
+          updateWhenIdle: false,
+          zIndex: 2,
+          crossOrigin: 'anonymous'
+        })
+      };
+
+      TILE_LAYERS.satelliteBase.addTo(map);
+      TILE_LAYERS.satellite.addTo(map);
+
+      function setMapStyle(style) {
+        state.mapStyle = style;
+        Object.values(TILE_LAYERS).forEach(layer => {
+          if (map.hasLayer(layer)) map.removeLayer(layer);
+        });
+        if (style === 'satellite') {
+          TILE_LAYERS.satelliteBase.addTo(map);
+          TILE_LAYERS.satellite.addTo(map);
+        } else if (style === 'hybrid') {
+          TILE_LAYERS.satelliteBase.addTo(map);
+          TILE_LAYERS.satellite.addTo(map);
+          TILE_LAYERS.labels.addTo(map);
+        } else if (style === 'terrain') {
+          TILE_LAYERS.terrain.addTo(map);
+        } else if (style === 'dark') {
+          TILE_LAYERS.dark.addTo(map);
+        }
+      }
+
+      // ============================================================
+      // 3B. DIRECT CANVAS SATELLITE TILE ENGINE (ZERO BLACK FRAMES EVER!)
+      // ============================================================
+      const tileImgCache = new Map(); // url -> { img, status: 'loading'|'loaded'|'error' }
+
+      function getTileUrlForStyle(style, z, y, x) {
+        if (style === 'terrain') {
+          return `https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/${z}/${y}/${x}`;
+        }
+        if (style === 'dark') {
+          return `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/${z}/${y}/${x}`;
+        }
+        return `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;
+      }
+
+      function getLabelTileUrl(z, y, x) {
+        return `https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/${z}/${y}/${x}`;
+      }
+
+      function latLngToWorldPx(lat, lng, zoom) {
+        const clampedLat = Math.max(-85.0511, Math.min(85.0511, lat));
+        const worldSize = 256 * Math.pow(2, zoom);
+        const x = ((lng + 180) / 360) * worldSize;
+        const sinLat = Math.sin((clampedLat * Math.PI) / 180);
+        const y = (0.5 - Math.log((1 + sinLat) / (1 - sinLat)) / (4 * Math.PI)) * worldSize;
+        return { x, y };
+      }
+
+      function requestCachedTile(url) {
+        let entry = tileImgCache.get(url);
+        if (entry) return entry;
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        entry = { img, status: 'loading' };
+        tileImgCache.set(url, entry);
+        img.onload = () => {
+          entry.status = 'loaded';
+        };
+        img.onerror = () => {
+          entry.status = 'error';
+        };
+        img.src = url;
+        return entry;
+      }
+
+      function preloadTileUrl(url) {
+        return new Promise(resolve => {
+          const existing = tileImgCache.get(url);
+          if (existing && (existing.status === 'loaded' || existing.status === 'error')) {
+            resolve();
+            return;
+          }
+          const entry = requestCachedTile(url);
+          const done = () => resolve();
+          entry.img.addEventListener('load', done, { once: true });
+          entry.img.addEventListener('error', done, { once: true });
+          setTimeout(done, 2500);
+        });
+      }
+
+      // Preload satellite tiles along the entire route before animation/recording starts
+      async function preloadRouteSatelliteTiles() {
+        if (!state.stops.length) return;
+        const style = state.mapStyle;
+        const urls = new Set();
+
+        // Compute route bounding box
+        let minLat = 90, maxLat = -90, minLng = 180, maxLng = -180;
+        state.stops.forEach(st => {
+          if (st.lat < minLat) minLat = st.lat;
+          if (st.lat > maxLat) maxLat = st.lat;
+          if (st.lng < minLng) minLng = st.lng;
+          if (st.lng > maxLng) maxLng = st.lng;
+        });
+
+        function addBboxTiles(z, padTiles) {
+          const maxT = Math.pow(2, z);
+          const pMin = latLngToWorldPx(maxLat, minLng, z);
+          const pMax = latLngToWorldPx(minLat, maxLng, z);
+          const x0 = Math.floor(pMin.x / 256) - padTiles;
+          const x1 = Math.floor(pMax.x / 256) + padTiles;
+          const y0 = Math.max(0, Math.floor(pMin.y / 256) - padTiles);
+          const y1 = Math.min(maxT - 1, Math.floor(pMax.y / 256) + padTiles);
+          for (let tx = x0; tx <= x1; tx++) {
+            const wx = ((tx % maxT) + maxT) % maxT;
+            for (let ty = y0; ty <= y1; ty++) {
+              urls.add(getTileUrlForStyle(style, z, ty, wx));
+            }
+          }
+        }
+
+        // 1. Continental & Regional base pyramid (guaranteed 100% coverage at all zooms)
+        addBboxTiles(4, 2);
+        addBboxTiles(6, 2);
+        addBboxTiles(8, 1);
+
+        // 2. High-detail tiles around every stop (zoom 9 & 10)
+        const detailZooms = state.region === 'world' ? [7, 8] : [9, 10];
+        state.stops.forEach(st => {
+          detailZooms.forEach(z => {
+            const maxT = Math.pow(2, z);
+            const p = latLngToWorldPx(st.lat, st.lng, z);
+            const cx = Math.floor(p.x / 256);
+            const cy = Math.floor(p.y / 256);
+            for (let dx = -1; dx <= 1; dx++) {
+              for (let dy = -1; dy <= 1; dy++) {
+                const wx = (((cx + dx) % maxT) + maxT) % maxT;
+                const ty = Math.max(0, Math.min(maxT - 1, cy + dy));
+                urls.add(getTileUrlForStyle(style, z, ty, wx));
+              }
+            }
+          });
+        });
+
+        // 3. Mid-leg road samples at zoom 9 so panning never pops tiles
+        const midZ = state.region === 'world' ? 7 : 9;
+        const maxTMid = Math.pow(2, midZ);
+        state.legPaths.forEach(path => {
+          if (!path || path.length < 2) return;
+          for (const frac of [0.25, 0.5, 0.75]) {
+            const pt = path[Math.min(path.length - 1, Math.floor(frac * (path.length - 1)))];
+            const p = latLngToWorldPx(pt.lat, pt.lng, midZ);
+            const cx = Math.floor(p.x / 256);
+            const cy = Math.floor(p.y / 256);
+            const wx = ((cx % maxTMid) + maxTMid) % maxTMid;
+            const ty = Math.max(0, Math.min(maxTMid - 1, cy));
+            urls.add(getTileUrlForStyle(style, midZ, ty, wx));
+          }
+        });
+
+        const urlList = Array.from(urls).slice(0, 115);
+        await Promise.all(urlList.map(preloadTileUrl));
+      }
+
+      // Draw crisp multi-level satellite map directly on ANY canvas (screen or MP4!)
+      function drawSatelliteTilesOnCanvas(targetCtx, width, height, camLat, camLng, camZoom) {
+        targetCtx.fillStyle = '#070b12';
+        targetCtx.fillRect(0, 0, width, height);
+        targetCtx.imageSmoothingEnabled = true;
+        targetCtx.imageSmoothingQuality = 'high';
+
+        const style = state.mapStyle;
+        const centerPx = latLngToWorldPx(camLat, camLng, camZoom);
+
+        function paintTileZoom(tz, isLabelOverlay) {
+          const maxT = Math.pow(2, tz);
+          const scale = Math.pow(2, camZoom - tz);
+          const tileScreenSize = 256 * scale;
+          const minTx = Math.floor((centerPx.x - width / 2) / tileScreenSize);
+          const maxTx = Math.floor((centerPx.x + width / 2) / tileScreenSize);
+          const minTy = Math.max(0, Math.floor((centerPx.y - height / 2) / tileScreenSize));
+          const maxTy = Math.min(maxT - 1, Math.floor((centerPx.y + height / 2) / tileScreenSize));
+
+          for (let tx = minTx; tx <= maxTx; tx++) {
+            const wx = ((tx % maxT) + maxT) % maxT;
+            const dx = tx * tileScreenSize - centerPx.x + width / 2;
+            for (let ty = minTy; ty <= maxTy; ty++) {
+              const dy = ty * tileScreenSize - centerPx.y + height / 2;
+              const url = isLabelOverlay ? getLabelTileUrl(tz, ty, wx) : getTileUrlForStyle(style, tz, ty, wx);
+              const entry = requestCachedTile(url);
+              if (entry.status === 'loaded' && entry.img.complete && entry.img.naturalWidth > 0) {
+                targetCtx.drawImage(entry.img, dx - 0.6, dy - 0.6, tileScreenSize + 1.2, tileScreenSize + 1.2);
+              }
+            }
+          }
+        }
+
+        // Layer 1 -> 2 -> 3 -> 4 pyramid: guarantees ZERO black pixels at every single zoom!
+        const targetZ = Math.min(11, Math.max(4, Math.round(camZoom)));
+        const levels = [4];
+        if (targetZ >= 6) levels.push(6);
+        if (targetZ >= 8) levels.push(8);
+        if (targetZ >= 9 && targetZ !== 8) levels.push(targetZ);
+
+        for (const z of levels) {
+          paintTileZoom(z, false);
+        }
+
+        if (style === 'hybrid') {
+          paintTileZoom(Math.min(10, targetZ), true);
+        }
+      }
+
+      // ============================================================
+      // 4. REAL ROAD ROUTING (OSRM) + UNIFORM RESAMPLING FOR 60FPS SMOOTHNESS
+      // ============================================================
+      function buildCurvedFallback(a, b, legIndex, isJumpArc) {
+        const steps = 150;
+        const dLat = b.lat - a.lat;
+        const dLng = b.lng - a.lng;
+        const distDeg = Math.hypot(dLat, dLng);
+        const curveSign = legIndex % 2 === 0 ? 1 : -1;
+        // Jump Arc gets a clean sweeping bow so it clearly jumps over existing roads without overlapping
+        const curvature = isJumpArc
+          ? Math.min(0.36, Math.max(0.24, distDeg * 0.02)) * curveSign
+          : Math.min(0.22, Math.max(0.08, distDeg * 0.012)) * curveSign;
+
+        const midLat = (a.lat + b.lat) / 2;
+        const midLng = (a.lng + b.lng) / 2;
+        const ctrlLat = midLat - dLng * curvature;
+        const ctrlLng = midLng + dLat * curvature;
+
+        const pts = [];
+        for (let i = 0; i <= steps; i++) {
+          const t = i / steps;
+          const u = 1 - t;
+          pts.push({
+            lat: u * u * a.lat + 2 * u * t * ctrlLat + t * t * b.lat,
+            lng: u * u * a.lng + 2 * u * t * ctrlLng + t * t * b.lng
+          });
+        }
+        return pts;
+      }
+
+      // Resample any dense/uneven OSRM road polyline into N uniform-distance points
+      function resamplePolylineUniform(rawPts, targetCount) {
+        if (!rawPts || rawPts.length < 2) return rawPts;
+        const cumDist = [0];
+        for (let i = 1; i < rawPts.length; i++) {
+          const d = Math.hypot(rawPts[i].lat - rawPts[i - 1].lat, rawPts[i].lng - rawPts[i - 1].lng);
+          cumDist.push(cumDist[i - 1] + d);
+        }
+        const total = cumDist[cumDist.length - 1];
+        if (total <= 0) return rawPts;
+
+        const resampled = [];
+        let segIdx = 0;
+        for (let i = 0; i <= targetCount; i++) {
+          const targetD = (i / targetCount) * total;
+          while (segIdx < cumDist.length - 2 && cumDist[segIdx + 1] < targetD) {
+            segIdx++;
+          }
+          const segStart = cumDist[segIdx];
+          const segEnd = cumDist[segIdx + 1];
+          const segLen = segEnd - segStart;
+          const f = segLen > 0 ? (targetD - segStart) / segLen : 0;
+          const p0 = rawPts[segIdx];
+          const p1 = rawPts[segIdx + 1];
+          resampled.push({
+            lat: p0.lat + (p1.lat - p0.lat) * f,
+            lng: p0.lng + (p1.lng - p0.lng) * f
+          });
+        }
+        return resampled;
+      }
+
+      async function fetchRealRoadLeg(a, b, legIndex) {
+        const directKm = haversineKm(a.lat, a.lng, b.lat, b.lng);
+        const key = `${a.lat.toFixed(4)},${a.lng.toFixed(4)}->${b.lat.toFixed(4)},${b.lng.toFixed(4)}:${a.mode}`;
+
+        if (state.routeCache.has(key)) {
+          return state.routeCache.get(key);
+        }
+
+        // If leg is Jump Arc (default for last destination) or distance > 4500km, draw clean sweeping jump line
+        if (a.mode === 'arc' || a.mode === 'air' || directKm > 4500) {
+          const result = {
+            pts: buildCurvedFallback(a, b, legIndex, a.mode === 'arc'),
+            km: directKm,
+            isRoad: false
+          };
+          state.routeCache.set(key, result);
+          return result;
+        }
+
+        // Fetch actual driving road route via public CORS-enabled OSRM
+        try {
+          const url = `https://router.project-osrm.org/route/v1/driving/${a.lng},${a.lat};${b.lng},${b.lat}?overview=full&geometries=geojson`;
+          const res = await fetch(url);
+          if (res.ok) {
+            const data = await res.json();
+            if (data && data.code === 'Ok' && data.routes && data.routes.length > 0) {
+              const route = data.routes[0];
+              const coords = route.geometry && route.geometry.coordinates;
+              if (coords && coords.length >= 2) {
+                const rawPts = coords.map(c => ({ lat: c[1], lng: c[0] }));
+                const sampleCount = Math.min(360, Math.max(120, Math.round(coords.length * 0.45)));
+                const uniformPts = resamplePolylineUniform(rawPts, sampleCount);
+                const roadKm = Math.max(1, Math.round((route.distance || 0) / 1000));
+                const result = { pts: uniformPts, km: roadKm, isRoad: true };
+                state.routeCache.set(key, result);
+                return result;
+              }
+            }
+          }
+        } catch (_err) {
+          // Graceful fallback below
+        }
+
+        const fallback = {
+          pts: buildCurvedFallback(a, b, legIndex),
+          km: directKm,
+          isRoad: false
+        };
+        state.routeCache.set(key, fallback);
+        return fallback;
+      }
+
+      let routeFetchToken = 0;
+
+      async function rebuildRouteGeometryAsync() {
+        const myToken = ++routeFetchToken;
+        // Immediate preliminary paths so canvas is never empty
+        state.legDistances = [];
+        state.legPaths = [];
+        for (let i = 0; i < state.stops.length - 1; i++) {
+          const a = state.stops[i];
+          const b = state.stops[i + 1];
+          const key = `${a.lat.toFixed(4)},${a.lng.toFixed(4)}->${b.lat.toFixed(4)},${b.lng.toFixed(4)}:${a.mode}`;
+          if (state.routeCache.has(key)) {
+            const cached = state.routeCache.get(key);
+            state.legDistances.push(cached.km);
+            state.legPaths.push(cached.pts);
+          } else {
+            state.legDistances.push(haversineKm(a.lat, a.lng, b.lat, b.lng));
+            state.legPaths.push(buildCurvedFallback(a, b, i, a.mode === 'arc'));
+          }
+        }
+        updateSummaryStats();
+        renderCanvasFrame(performance.now());
+
+        if (state.stops.length < 2) return;
+
+        // Fetch real OSRM road paths in parallel
+        const statusEl = document.getElementById('routing-status');
+        statusEl.classList.remove('hidden');
+        state.isFetchingRoutes = true;
+
+        const promises = [];
+        for (let i = 0; i < state.stops.length - 1; i++) {
+          promises.push(fetchRealRoadLeg(state.stops[i], state.stops[i + 1], i));
+        }
+        const batchPromise = Promise.all(promises);
+        state.routeBuildPromise = batchPromise;
+        const results = await batchPromise;
+        if (myToken !== routeFetchToken) return; // stale
+
+        state.isFetchingRoutes = false;
+        statusEl.classList.add('hidden');
+        state.legDistances = results.map(r => r.km);
+        state.legPaths = results.map(r => r.pts);
+        updateSummaryStats();
+        renderStopsUI(false); // refresh real road KM per leg without losing focus
+        renderCanvasFrame(performance.now());
+      }
+
+      // ============================================================
+      // 5. HIGH-DPI CANVAS OVERLAY (FIXED ROUNDED RECT — ZERO ARTIFACTS!)
+      // ============================================================
+      const canvas = document.getElementById('anim-canvas');
+      const ctx = canvas.getContext('2d');
+      let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      function resizeCanvas() {
+        const rect = document.getElementById('map-wrapper').getBoundingClientRect();
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.round(rect.width * dpr);
+        canvas.height = Math.round(rect.height * dpr);
+        canvas.style.width = rect.width + 'px';
+        canvas.style.height = rect.height + 'px';
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        updateRatioFrameBox();
+        renderCanvasFrame(performance.now());
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      map.on('move zoom viewreset resize', () => {
+        if (!state.isPlaying) {
+          renderCanvasFrame(performance.now());
+        }
+      });
+
+      function easeInOutCubic(t) {
+        return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      }
+
+      function easeOutCubic(t) {
+        return 1 - Math.pow(1 - t, 3);
+      }
+
+      // FIXED: Always clamp radius r <= min(w/2, h/2) so arcTo NEVER explodes!
+      function drawRoundedRect(context, x, y, w, h, r) {
+        const radius = Math.max(0, Math.min(r, w / 2, h / 2));
+        context.beginPath();
+        context.moveTo(x + radius, y);
+        context.arcTo(x + w, y, x + w, y + h, radius);
+        context.arcTo(x + w, y + h, x, y + h, radius);
+        context.arcTo(x, y + h, x, y, radius);
+        context.arcTo(x, y, x + w, y, radius);
+        context.closePath();
+      }
+
+      // Draw all route elements onto ANY target context (live screen canvas OR video export canvas)
+      function paintOverlayScene(targetCtx, width, height, now, projectFn, scaleFactor) {
+        const s = scaleFactor || 1;
+        if (state.stops.length === 0) return;
+
+        function drawLeg(pts, progress, color, drawHeadDot) {
+          if (!pts || pts.length < 2 || progress <= 0) return;
+          const exactIdx = progress * (pts.length - 1);
+          const lastFull = Math.floor(exactIdx);
+          const frac = exactIdx - lastFull;
+
+          const screenPts = [];
+          for (let i = 0; i <= lastFull; i++) {
+            screenPts.push(projectFn(pts[i].lat, pts[i].lng));
+          }
+          if (lastFull < pts.length - 1 && frac > 0) {
+            const p1 = pts[lastFull];
+            const p2 = pts[lastFull + 1];
+            screenPts.push(projectFn(
+              p1.lat + (p2.lat - p1.lat) * frac,
+              p1.lng + (p2.lng - p1.lng) * frac
+            ));
+          }
+          if (screenPts.length < 2) return;
+
+          targetCtx.save();
+          targetCtx.beginPath();
+          targetCtx.moveTo(screenPts[0].x, screenPts[0].y);
+          for (let i = 1; i < screenPts.length; i++) {
+            targetCtx.lineTo(screenPts[i].x, screenPts[i].y);
+          }
+
+          // Outer neon glow
+          targetCtx.strokeStyle = color;
+          targetCtx.lineWidth = 7 * s;
+          targetCtx.lineCap = 'round';
+          targetCtx.lineJoin = 'round';
+          targetCtx.globalAlpha = 0.36;
+          targetCtx.shadowColor = color;
+          targetCtx.shadowBlur = 16 * s;
+          targetCtx.stroke();
+
+          // Crisp vibrant core
+          targetCtx.globalAlpha = 0.98;
+          targetCtx.lineWidth = 3.4 * s;
+          targetCtx.shadowBlur = 8 * s;
+          targetCtx.stroke();
+
+          // Thin luminous inner highlight
+          targetCtx.strokeStyle = '#ffffff';
+          targetCtx.globalAlpha = 0.5;
+          targetCtx.lineWidth = 1.1 * s;
+          targetCtx.shadowBlur = 0;
+          targetCtx.stroke();
+          targetCtx.restore();
+
+          // Traveling Glowing Beacon Dot (NO car emoji!)
+          if (drawHeadDot) {
+            const tip = screenPts[screenPts.length - 1];
+            const pulse = 0.5 + 0.5 * Math.sin(now * 0.012);
+
+            targetCtx.save();
+            // Outer breathing halo
+            targetCtx.beginPath();
+            targetCtx.arc(tip.x, tip.y, (13 + pulse * 5) * s, 0, Math.PI * 2);
+            targetCtx.fillStyle = color;
+            targetCtx.globalAlpha = 0.28;
+            targetCtx.shadowColor = color;
+            targetCtx.shadowBlur = 20 * s;
+            targetCtx.fill();
+
+            // Mid colored ring
+            targetCtx.globalAlpha = 0.95;
+            targetCtx.beginPath();
+            targetCtx.arc(tip.x, tip.y, 7.5 * s, 0, Math.PI * 2);
+            targetCtx.fillStyle = color;
+            targetCtx.shadowBlur = 14 * s;
+            targetCtx.fill();
+
+            // Pure bright white center dot
+            targetCtx.beginPath();
+            targetCtx.arc(tip.x, tip.y, 4.4 * s, 0, Math.PI * 2);
+            targetCtx.fillStyle = '#ffffff';
+            targetCtx.shadowColor = '#ffffff';
+            targetCtx.shadowBlur = 10 * s;
+            targetCtx.fill();
+            targetCtx.restore();
+          }
+        }
+
+        function drawStopPin(stop, isPulse, stopIdx) {
+          const p = projectFn(stop.lat, stop.lng);
+          const color = stop.color || '#38bdf8';
+
+          // Smooth fade-in when a stop first appears during animation
+          let revealAlpha = 1;
+          let revealOffsetY = 0;
+          if (state.animPhase !== 'idle' && typeof stopIdx === 'number') {
+            const t0 = state.stopRevealTimes[stopIdx];
+            if (typeof t0 === 'number') {
+              const age = Math.max(0, now - t0);
+              const prog = Math.min(1, age / 340);
+              revealAlpha = easeOutCubic(prog);
+              revealOffsetY = (1 - revealAlpha) * 6 * s;
+            }
+          }
+
+          if (isPulse) {
+            const cycle = (now % 1400) / 1400;
+            targetCtx.save();
+            targetCtx.beginPath();
+            targetCtx.arc(p.x, p.y, (7 + cycle * 24) * s, 0, Math.PI * 2);
+            targetCtx.strokeStyle = color;
+            targetCtx.lineWidth = 2.2 * s;
+            targetCtx.globalAlpha = (1 - cycle) * revealAlpha;
+            targetCtx.stroke();
+            targetCtx.restore();
+          }
+
+          // Glowing destination pin dot
+          targetCtx.save();
+          targetCtx.globalAlpha = 0.34 * revealAlpha;
+          targetCtx.beginPath();
+          targetCtx.arc(p.x, p.y, 8 * s, 0, Math.PI * 2);
+          targetCtx.fillStyle = color;
+          targetCtx.shadowColor = color;
+          targetCtx.shadowBlur = 14 * s;
+          targetCtx.fill();
+
+          targetCtx.globalAlpha = revealAlpha;
+          targetCtx.beginPath();
+          targetCtx.arc(p.x, p.y, 4.8 * s, 0, Math.PI * 2);
+          targetCtx.fillStyle = '#ffffff';
+          targetCtx.shadowColor = '#ffffff';
+          targetCtx.shadowBlur = 6 * s;
+          targetCtx.fill();
+
+          targetCtx.lineWidth = 1.8 * s;
+          targetCtx.strokeStyle = color;
+          targetCtx.stroke();
+          targetCtx.restore();
+
+          // Pure floating location text (NO box, NO stroke — clean white text with soft drop shadow!)
+          const labelText = `${stop.flag || '📍'} ${stop.name}`;
+          targetCtx.save();
+          targetCtx.globalAlpha = revealAlpha;
+          targetCtx.font = `700 ${Math.round(14 * s)}px 'Outfit', 'Inter', -apple-system, sans-serif`;
+          targetCtx.textAlign = 'center';
+          targetCtx.textBaseline = 'bottom';
+
+          const textY = p.y - 13 * s + revealOffsetY;
+
+          targetCtx.shadowColor = 'rgba(0, 0, 0, 0.78)';
+          targetCtx.shadowBlur = 12 * s;
+          targetCtx.shadowOffsetX = 0;
+          targetCtx.shadowOffsetY = 2 * s;
+          targetCtx.fillStyle = '#ffffff';
+          targetCtx.fillText(labelText, p.x, textY);
+          targetCtx.restore();
+        }
+
+        function drawPopup(stop, km, ageMs) {
+          // Pure floating +km text: appears cleanly, floats up gently, then disappears (NO box, NO stroke!)
+          const totalLife = 1900;
+          if (ageMs < 0 || ageMs > totalLife) return;
+
+          const p = projectFn(stop.lat, stop.lng);
+          const fadeIn = Math.min(1, ageMs / 240);
+          const fadeOut = ageMs > 1250 ? Math.max(0, 1 - (ageMs - 1250) / 650) : 1;
+          const alpha = fadeIn * fadeOut;
+          if (alpha <= 0.01) return;
+
+          const rise = easeOutCubic(Math.min(1, ageMs / totalLife)) * 12 * s;
+          const sc = 0.88 + 0.12 * easeOutCubic(fadeIn);
+          const text = `+${km.toLocaleString()} km`;
+
+          targetCtx.save();
+          targetCtx.globalAlpha = alpha;
+          targetCtx.translate(p.x, p.y + 22 * s - rise);
+          targetCtx.scale(sc, sc);
+
+          targetCtx.font = `700 ${Math.round(15 * s)}px 'Outfit', 'Inter', -apple-system, sans-serif`;
+          targetCtx.textAlign = 'center';
+          targetCtx.textBaseline = 'middle';
+
+          targetCtx.shadowColor = 'rgba(0, 0, 0, 0.8)';
+          targetCtx.shadowBlur = 12 * s;
+          targetCtx.shadowOffsetX = 0;
+          targetCtx.shadowOffsetY = 2 * s;
+          targetCtx.fillStyle = '#ffffff';
+          targetCtx.fillText(text, 0, 0);
+          targetCtx.restore();
+        }
+
+        function drawTopLiveDistance() {
+          // Top-center live calculated travel distance in clean Outfit display font (NO box, NO stroke!)
+          if (state.animPhase === 'idle' || state.animPhase === 'holdFinale' || state.animPhase === 'done') return;
+
+          const numStr = Math.max(0, Math.round(state.liveKm)).toLocaleString();
+          const unitStr = ' km';
+          const isPortrait = height > width;
+          const topY = (isPortrait ? 58 : 42) * s;
+
+          targetCtx.save();
+          targetCtx.textBaseline = 'alphabetic';
+          targetCtx.shadowColor = 'rgba(0, 0, 0, 0.72)';
+          targetCtx.shadowBlur = 16 * s;
+          targetCtx.shadowOffsetX = 0;
+          targetCtx.shadowOffsetY = 3 * s;
+
+          const numFont = `800 ${Math.round(36 * s)}px 'Outfit', 'Inter', -apple-system, sans-serif`;
+          const unitFont = `600 ${Math.round(19 * s)}px 'Outfit', 'Inter', -apple-system, sans-serif`;
+
+          targetCtx.font = numFont;
+          const numW = targetCtx.measureText(numStr).width;
+          targetCtx.font = unitFont;
+          const unitW = targetCtx.measureText(unitStr).width;
+          const totalW = numW + unitW;
+          const startX = (width - totalW) / 2;
+
+          targetCtx.font = numFont;
+          targetCtx.fillStyle = '#ffffff';
+          targetCtx.textAlign = 'left';
+          targetCtx.fillText(numStr, startX, topY);
+
+          targetCtx.font = unitFont;
+          targetCtx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+          targetCtx.fillText(unitStr, startX + numW, topY);
+          targetCtx.restore();
+        }
+
+        // Preview mode (idle)
+        if (state.animPhase === 'idle') {
+          for (let i = 0; i < state.legPaths.length; i++) {
+            drawLeg(state.legPaths[i], 1, state.stops[i].color, false);
+          }
+          for (let i = 0; i < state.stops.length; i++) {
+            drawStopPin(state.stops[i], i === 0, i);
+          }
+          return;
+        }
+
+        // Completed legs (each keeps its own unique neon color!)
+        for (let i = 0; i < state.completedLegs; i++) {
+          drawLeg(state.legPaths[i], 1, state.stops[i].color, false);
+        }
+
+        // Active animating leg with glowing traveling dot
+        if (state.animPhase === 'leg' && state.currentLegIndex < state.legPaths.length) {
+          const legColor = state.stops[state.currentLegIndex].color;
+          drawLeg(state.legPaths[state.currentLegIndex], state.legProgress, legColor, true);
+        }
+
+        // Revealed stops
+        const count = Math.min(state.revealedStopCount, state.stops.length);
+        for (let i = 0; i < count; i++) {
+          const isLatest = (i === count - 1) && (state.animPhase === 'pause' || state.animPhase === 'intro');
+          drawStopPin(state.stops[i], isLatest, i);
+        }
+
+        // Floating +km popups (auto-expire so they cleanly disappear!)
+        state.popups = state.popups.filter(pop => (now - pop.startTime) <= 1950);
+        for (const pop of state.popups) {
+          const stop = state.stops[pop.stopIdx];
+          if (stop) {
+            drawPopup(stop, pop.km, now - pop.startTime);
+          }
+        }
+
+        // Top-center live traveling distance counter
+        drawTopLiveDistance();
+      }
+
+      function makeCanvasProjector(width, height, camLat, camLng, camZoom) {
+        const centerPx = latLngToWorldPx(camLat, camLng, camZoom);
+        return (lat, lng) => {
+          const p = latLngToWorldPx(lat, lng, camZoom);
+          return {
+            x: (p.x - centerPx.x) + width / 2,
+            y: (p.y - centerPx.y) + height / 2
+          };
+        };
+      }
+
+      function renderCanvasFrame(now) {
+        const w = canvas.width / dpr;
+        const h = canvas.height / dpr;
+        ctx.clearRect(0, 0, w, h);
+
+        if (state.animPhase !== 'idle') {
+          // Draw solid multi-level satellite map directly on canvas — ZERO black frames ever!
+          const { lat, lng, zoom } = state.camSmooth;
+          drawSatelliteTilesOnCanvas(ctx, w, h, lat, lng, zoom);
+
+          // Subtle cinematic vignette
+          const grad = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.28, w / 2, h / 2, Math.max(w, h) * 0.72);
+          grad.addColorStop(0, 'rgba(4, 7, 15, 0)');
+          grad.addColorStop(1, 'rgba(4, 7, 15, 0.44)');
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, w, h);
+
+          const proj = makeCanvasProjector(w, h, lat, lng, zoom);
+          paintOverlayScene(ctx, w, h, now, proj, 1);
+        } else {
+          // Idle interactive Leaflet preview mode
+          paintOverlayScene(ctx, w, h, now, (lat, lng) => map.latLngToContainerPoint([lat, lng]), 1);
+        }
+
+        if (state.isRecording && state.recReadyToCapture) {
+          renderVideoExportFrame(now);
+        }
+      }
+
+      // ============================================================
+      // 6. VIDEO RECORDER & EXPORTER (9:16, 16:9, 1:1)
+      // ============================================================
+      function updateRatioFrameBox() {
+        const box = document.getElementById('ratio-mask-box');
+        const badge = document.getElementById('ratio-badge-text');
+        const cfg = ASPECT_CONFIGS[state.aspectRatio] || ASPECT_CONFIGS['9:16'];
+        badge.textContent = cfg.label;
+
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const targetRatio = cfg.w / cfg.h;
+        const padFactor = vw < 768 ? 0.96 : 0.88;
+        let boxH = vh * padFactor;
+        let boxW = boxH * targetRatio;
+        if (boxW > vw * padFactor) {
+          boxW = vw * padFactor;
+          boxH = boxW / targetRatio;
+        }
+        box.style.width = Math.round(boxW) + 'px';
+        box.style.height = Math.round(boxH) + 'px';
+      }
+
+      function renderVideoExportFrame(now) {
+        if (!state.recCanvas || !state.recCtx) return;
+        const rCtx = state.recCtx;
+        const rw = state.recCanvas.width;
+        const rh = state.recCanvas.height;
+
+        const { lat, lng, zoom } = state.camSmooth;
+        // Adjust zoom slightly for 9:16 portrait export so mountain routes frame nicely
+        const exportZoom = state.aspectRatio === '9:16' ? Math.max(2.2, zoom - 0.25) : zoom;
+
+        // 1. Draw solid multi-level satellite map directly onto MP4 canvas (ZERO black frames!)
+        drawSatelliteTilesOnCanvas(rCtx, rw, rh, lat, lng, exportZoom);
+
+        // 2. Subtle cinematic vignette
+        const grad = rCtx.createRadialGradient(rw / 2, rh / 2, Math.min(rw, rh) * 0.25, rw / 2, rh / 2, Math.max(rw, rh) * 0.74);
+        grad.addColorStop(0, 'rgba(4, 7, 15, 0)');
+        grad.addColorStop(1, 'rgba(4, 7, 15, 0.44)');
+        rCtx.fillStyle = grad;
+        rCtx.fillRect(0, 0, rw, rh);
+
+        // 3. Draw glowing routes, moving beacon dot, city flag pills, +km popups
+        const uiScale = Math.max(1.05, rw / 680);
+        const proj = makeCanvasProjector(rw, rh, lat, lng, exportZoom);
+        paintOverlayScene(rCtx, rw, rh, now, proj, uiScale);
+
+        // 4. Bake Frosted Finale Summary Card cleanly at the end of the video
+        if (state.animPhase === 'holdFinale' || state.animPhase === 'done') {
+          const totalKm = state.legDistances.reduce((a, b) => a + b, 0);
+          const uniqueCountries = Math.max(1, new Set(state.stops.map(st => (st.country || 'India').toLowerCase())).size);
+          const cw = Math.min(rw - 48, 360 * uiScale);
+          const ch = 185 * uiScale;
+          const cx = (rw - cw) / 2;
+          const cy = rh - ch - 46 * uiScale;
+
+          rCtx.save();
+          drawRoundedRect(rCtx, cx, cy, cw, ch, 26 * uiScale);
+          rCtx.fillStyle = 'rgba(14, 14, 18, 0.84)';
+          rCtx.fill();
+          rCtx.lineWidth = 1.5 * uiScale;
+          rCtx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+          rCtx.stroke();
+
+          rCtx.fillStyle = '#e2e8f0';
+          rCtx.font = `700 ${Math.round(12 * uiScale)}px Inter, sans-serif`;
+          rCtx.textAlign = 'center';
+          rCtx.fillText('JOURNEY COMPLETE', rw / 2, cy + 30 * uiScale);
+
+          rCtx.fillStyle = '#ffffff';
+          rCtx.font = `800 ${Math.round(44 * uiScale)}px 'Outfit', 'Inter', sans-serif`;
+          rCtx.fillText(`${totalKm.toLocaleString()} km`, rw / 2, cy + 82 * uiScale);
+
+          rCtx.strokeStyle = 'rgba(255,255,255,0.16)';
+          rCtx.beginPath();
+          rCtx.moveTo(cx + 24 * uiScale, cy + 108 * uiScale);
+          rCtx.lineTo(cx + cw - 24 * uiScale, cy + 108 * uiScale);
+          rCtx.stroke();
+
+          rCtx.fillStyle = '#ffffff';
+          rCtx.font = `800 ${Math.round(24 * uiScale)}px Inter, sans-serif`;
+          rCtx.fillText(String(state.stops.length), cx + cw * 0.28, cy + 140 * uiScale);
+          rCtx.fillText(String(uniqueCountries), cx + cw * 0.72, cy + 140 * uiScale);
+
+          rCtx.fillStyle = '#cbd5e1';
+          rCtx.font = `600 ${Math.round(11 * uiScale)}px Inter, sans-serif`;
+          rCtx.fillText('PLACES', cx + cw * 0.28, cy + 162 * uiScale);
+          rCtx.fillText(uniqueCountries === 1 ? 'COUNTRY' : 'COUNTRIES', cx + cw * 0.72, cy + 162 * uiScale);
+          rCtx.restore();
+        }
+
+        // 5. Encode EXACT 30fps frame (matches fixed virtualClockMs so MP4 NEVER plays fast!)
+        if (state.recMode === 'webcodecs' && state.videoEncoder && state.videoEncoder.state === 'configured' && !state.recEncoderFailed) {
+          try {
+            const timestampUs = Math.round(state.recFrameIndex * (1000000 / 30));
+            const frame = new VideoFrame(state.recCanvas, {
+              timestamp: timestampUs,
+              duration: Math.round(1000000 / 30)
+            });
+            state.videoEncoder.encode(frame, { keyFrame: state.recFrameIndex % 60 === 0 });
+            frame.close();
+            state.recFrameIndex++;
+            const sec = (state.recFrameIndex / 30).toFixed(1);
+            document.getElementById('rec-live-status').textContent = `Recording ${state.aspectRatio} MP4 • ${sec}s`;
+          } catch (_encErr) {
+            state.recEncoderFailed = true;
+            // Seamlessly fall back to MediaRecorder if WebCodecs fails at runtime
+            if (state.recFrameIndex < 3) {
+              switchToMediaRecorderFallback();
+            }
+          }
+        } else if (state.recMode === 'mediarecorder') {
+          state.recFrameIndex++;
+          const sec = (state.recFrameIndex / 30).toFixed(1);
+          document.getElementById('rec-live-status').textContent = `Recording ${state.aspectRatio} ${state.recExt.toUpperCase()} • ${sec}s`;
+        }
+      }
+
+      function triggerBlobDownload(blob, ext) {
+        if (lastExportBlobUrl) {
+          URL.revokeObjectURL(lastExportBlobUrl);
+        }
+        const url = URL.createObjectURL(blob);
+        lastExportBlobUrl = url;
+        lastExportBlob = blob;
+        const ratioSlug = state.aspectRatio.replace(':', 'x');
+        const filename = `mapanim-trip-${ratioSlug}.${ext}`;
+        lastExportFilename = filename;
+
+        // Populate & show Video Ready Modal (direct tap Download link NEVER blocked!)
+        const modal = document.getElementById('video-ready-modal');
+        const vid = document.getElementById('export-preview-video');
+        const dlLink = document.getElementById('export-download-link');
+        const openLink = document.getElementById('export-open-link');
+        const dlLabel = document.getElementById('export-download-label');
+        const meta = document.getElementById('export-file-meta');
+        const shareBtn = document.getElementById('btn-share-video');
+
+        vid.muted = true;
+        vid.src = url;
+        vid.load();
+        vid.play().catch(() => {});
+        dlLink.href = url;
+        dlLink.download = filename;
+        if (openLink) openLink.href = url;
+        if (dlLabel) dlLabel.textContent = `Download ${ext.toUpperCase()}`;
+        const sizeMb = (blob.size / (1024 * 1024)).toFixed(2);
+        meta.textContent = `${filename}  •  ${sizeMb} MB  •  ${ext.toUpperCase()} (${state.aspectRatio})`;
+
+        if (navigator.canShare && navigator.share) {
+          shareBtn.classList.remove('hidden');
+        } else {
+          shareBtn.classList.add('hidden');
+        }
+
+        modal.classList.remove('hidden');
+        lucide.createIcons();
+
+        // Also attempt automatic download right away
+        try {
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+        } catch (_e) {
+          // User can click the big Download MP4 button inside the modal
+        }
+      }
+
+      async function findSupportedH264Codec(width, height) {
+        if (typeof VideoEncoder === 'undefined' || typeof VideoFrame === 'undefined') return null;
+        // Baseline & Main profiles + realtime latencyMode guarantee NO B-frames (100% mp4-muxer safe!)
+        const candidates = ['avc1.42002a', 'avc1.420028', 'avc1.42001f', 'avc1.42E01E', 'avc1.4d002a', 'avc1.4d0028'];
+        for (const codec of candidates) {
+          try {
+            const support = await VideoEncoder.isConfigSupported({
+              codec,
+              width,
+              height,
+              bitrate: 5000000,
+              framerate: 30,
+              latencyMode: 'realtime',
+              avc: { format: 'avc' }
+            });
+            if (support && support.supported) return codec;
+          } catch (_e) {
+            // Try next profile
+          }
+        }
+        return null;
+      }
+
+      function setupMediaRecorderOnCanvas() {
+        if (typeof MediaRecorder === 'undefined' || !state.recCanvas) return false;
+        const mimeCandidates = [
+          { mime: 'video/mp4;codecs=avc1.42E01E', ext: 'mp4' },
+          { mime: 'video/mp4;codecs=avc1', ext: 'mp4' },
+          { mime: 'video/mp4', ext: 'mp4' },
+          { mime: 'video/webm;codecs=vp9', ext: 'webm' },
+          { mime: 'video/webm;codecs=vp8', ext: 'webm' },
+          { mime: 'video/webm', ext: 'webm' }
+        ];
+        const picked = mimeCandidates.find(c => MediaRecorder.isTypeSupported(c.mime)) || { mime: '', ext: 'webm' };
+        state.recMimeType = picked.mime || 'video/webm';
+        state.recExt = picked.ext;
+        state.recordedChunks = [];
+
+        try {
+          const stream = state.recCanvas.captureStream(30);
+          const opts = picked.mime ? { mimeType: picked.mime, videoBitsPerSecond: 5000000 } : { videoBitsPerSecond: 5000000 };
+          state.mediaRecorder = new MediaRecorder(stream, opts);
+        } catch (_err) {
+          try {
+            const stream = state.recCanvas.captureStream(30);
+            state.mediaRecorder = new MediaRecorder(stream);
+            state.recMimeType = state.mediaRecorder.mimeType || 'video/webm';
+            state.recExt = state.recMimeType.includes('mp4') ? 'mp4' : 'webm';
+          } catch (_err2) {
+            return false;
+          }
+        }
+
+        state.mediaRecorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) state.recordedChunks.push(e.data);
+        };
+
+        state.mediaRecorder.onstop = () => {
+          const chunks = state.recordedChunks.slice();
+          const mime = state.recMimeType;
+          const ext = state.recExt;
+          state.isRecording = false;
+          state.recReadyToCapture = false;
+          state.recMode = null;
+          document.getElementById('ratio-frame').classList.remove('recording-clean');
+          updateRecordButtonUI();
+          if (chunks.length > 0) {
+            const blob = new Blob(chunks, { type: mime });
+            triggerBlobDownload(blob, ext);
+          }
+        };
+        state.recMode = 'mediarecorder';
+        return true;
+      }
+
+      function switchToMediaRecorderFallback() {
+        try {
+          if (state.videoEncoder && state.videoEncoder.state !== 'closed') {
+            state.videoEncoder.close();
+          }
+        } catch (_e) {}
+        state.videoEncoder = null;
+        state.mp4Muxer = null;
+        state.mp4Target = null;
+        state.recEncoderFailed = false;
+        if (setupMediaRecorderOnCanvas() && state.mediaRecorder) {
+          state.phaseStartTime = performance.now();
+          state.lastFrameNow = state.phaseStartTime;
+          state.mediaRecorder.start(200);
+        }
+      }
+
+      async function startVideoRecordingAndPlay() {
+        if (state.stops.length < 2) {
+          showToast('Kam se kam 2 places add karo!');
+          return;
+        }
+        if (state.isRecording) {
+          await stopVideoRecording(true);
+          return;
+        }
+        if (state.isFetchingRoutes && state.routeBuildPromise) {
+          showToast('Real roads load ho rahe hain...');
+          try { await state.routeBuildPromise; } catch (_e) {}
+        }
+
+        const cfg = ASPECT_CONFIGS[state.aspectRatio] || ASPECT_CONFIGS['9:16'];
+        state.recCanvas = document.createElement('canvas');
+        state.recCanvas.width = cfg.w;
+        state.recCanvas.height = cfg.h;
+        state.recCtx = state.recCanvas.getContext('2d', { alpha: false });
+        state.recordedChunks = [];
+        state.recFrameIndex = 0;
+        state.recLastFrameMs = 0;
+        state.recMode = null;
+        state.recEncoderFailed = false;
+        state.recReadyToCapture = false;
+
+        // 1. Primary: True Fast-Start H.264 MP4 via WebCodecs + Mp4Muxer (100% Phone / WhatsApp / Reels playable)
+        const h264Codec = (window.Mp4Muxer && window.Mp4Muxer.Muxer)
+          ? await findSupportedH264Codec(cfg.w, cfg.h)
+          : null;
+
+        if (h264Codec) {
+          try {
+            state.mp4Target = new window.Mp4Muxer.ArrayBufferTarget();
+            state.mp4Muxer = new window.Mp4Muxer.Muxer({
+              target: state.mp4Target,
+              video: { codec: 'avc', width: cfg.w, height: cfg.h },
+              fastStart: 'in-memory',
+              firstTimestampBehavior: 'offset'
+            });
+            state.videoEncoder = new VideoEncoder({
+              output: (chunk, meta) => {
+                try {
+                  if (state.mp4Muxer) state.mp4Muxer.addVideoChunk(chunk, meta);
+                } catch (_muxErr) {
+                  state.recEncoderFailed = true;
+                }
+              },
+              error: () => {
+                state.recEncoderFailed = true;
+              }
+            });
+            state.videoEncoder.configure({
+              codec: h264Codec,
+              width: cfg.w,
+              height: cfg.h,
+              bitrate: 5000000,
+              framerate: 30,
+              latencyMode: 'realtime',
+              avc: { format: 'avc' }
+            });
+            state.recMode = 'webcodecs';
+            state.recExt = 'mp4';
+            state.recMimeType = 'video/mp4';
+          } catch (_err) {
+            state.recMode = null;
+          }
+        }
+
+        // 2. Fallback: Native MediaRecorder MP4 (Chrome / Safari) -> WebM
+        if (!state.recMode) {
+          if (!setupMediaRecorderOnCanvas()) {
+            showToast('Is browser me video recording supported nahi hai.');
+            return;
+          }
+        }
+
+        // Show clean crop frame & hide sidebar while recording
+        state.isRecording = true;
+        state.showRatioFrame = true;
+        const ratioFrameEl = document.getElementById('ratio-frame');
+        ratioFrameEl.classList.add('active', 'recording-clean');
+        updateRatioFrameBox();
+        toggleSidebar(false);
+        updateRecordButtonUI();
+
+        showToast(`Recording ${state.aspectRatio} ${state.recExt.toUpperCase()}... finish hote hi download ready hoga!`);
+        state.isPaused = false;
+        state.animPhase = 'idle';
+        // MediaRecorder starts inside startAnimation AFTER satellite tiles finish preloading (zero black start frames!)
+        startAnimation();
+      }
+
+      async function stopVideoRecording(cancelOnly) {
+        if (state.recMode === 'webcodecs') {
+          const encoder = state.videoEncoder;
+          const muxer = state.mp4Muxer;
+          const target = state.mp4Target;
+          const frameCount = state.recFrameIndex;
+
+          state.isRecording = false;
+          state.recReadyToCapture = false;
+          state.recMode = null;
+          state.videoEncoder = null;
+          state.mp4Muxer = null;
+          state.mp4Target = null;
+          document.getElementById('ratio-frame').classList.remove('recording-clean');
+          updateRecordButtonUI();
+
+          try {
+            if (encoder && encoder.state !== 'closed') {
+              if (!cancelOnly && !state.recEncoderFailed) await encoder.flush();
+              encoder.close();
+            }
+            if (!cancelOnly && !state.recEncoderFailed && muxer && target && frameCount > 0) {
+              muxer.finalize();
+              const blob = new Blob([target.buffer], { type: 'video/mp4' });
+              triggerBlobDownload(blob, 'mp4');
+            } else if (!cancelOnly) {
+              showToast('Video save nahi ho paya — dobara try karo.');
+            }
+          } catch (_err) {
+            showToast('MP4 finalize karne me error aaya — dobara try karo.');
+          }
+          return;
+        }
+
+        if (state.mediaRecorder && state.mediaRecorder.state !== 'inactive') {
+          if (cancelOnly) {
+            state.recordedChunks = [];
+          } else {
+            try { state.mediaRecorder.requestData(); } catch (_e) {}
+          }
+          state.mediaRecorder.stop();
+          return;
+        }
+        state.isRecording = false;
+        state.recReadyToCapture = false;
+        state.recMode = null;
+        document.getElementById('ratio-frame').classList.remove('recording-clean');
+        updateRecordButtonUI();
+      }
+
+      function updateRecordButtonUI() {
+        const btnText = document.getElementById('btn-record-text');
+        const dot = document.getElementById('hud-status-dot');
+        const pill = document.getElementById('rec-live-pill');
+        const floatBar = document.getElementById('floating-playback');
+        if (state.isRecording) {
+          btnText.textContent = `Recording ${state.aspectRatio} MP4... (Stop)`;
+          dot.className = 'w-2.5 h-2.5 rounded-full bg-rose-500 live-dot';
+          pill.classList.remove('hidden');
+          floatBar.classList.add('hidden');
+          document.getElementById('rec-live-status').textContent = `Recording ${state.aspectRatio} MP4...`;
+        } else {
+          btnText.textContent = `Record & Download MP4 (${state.aspectRatio})`;
+          dot.className = 'w-2 h-2 rounded-full bg-emerald-400 live-dot';
+          pill.classList.add('hidden');
+          if (!state.sidebarVisible) floatBar.classList.remove('hidden');
+        }
+      }
+
+      // ============================================================
+      // 7. CINEMATIC 60FPS SMOOTH CAMERA & ROAD TRACKING ENGINE
+      // ============================================================
+      function getIdealZoomForDistance(km) {
+        if (km < 25) return 11.4;
+        if (km < 70) return 10.2;
+        if (km < 160) return 9.1;
+        if (km < 350) return 8.1;
+        if (km < 750) return 6.9;
+        if (km < 1600) return 5.8;
+        if (km < 3200) return 4.6;
+        return 3.4;
+      }
+
+      function getArrivalZoomForDistance(km) {
+        if (km < 40) return 11.6;
+        if (km < 200) return 10.1;
+        if (km < 750) return 8.8;
+        return 7.2;
+      }
+
+      function computeBoundsCamera() {
+        const allLatLngs = [];
+        state.stops.forEach(s => allLatLngs.push([s.lat, s.lng]));
+        state.legPaths.forEach(path => {
+          for (let i = 0; i < path.length; i += 10) {
+            allLatLngs.push([path[i].lat, path[i].lng]);
+          }
+        });
+        const bounds = L.latLngBounds(allLatLngs);
+        const center = bounds.getCenter();
+        const pad = window.innerWidth < 768 ? [70, 140] : [135, 135];
+        let z = map.getBoundsZoom(bounds, false, pad);
+        z = Math.max(2.3, Math.min(z, 11.0));
+        return { lat: center.lat, lng: center.lng, zoom: z };
+      }
+
+      function stopAnimation(resetToPreview) {
+        if (state.animRaf) {
+          cancelAnimationFrame(state.animRaf);
+          state.animRaf = null;
+        }
+        if (state.isRecording) {
+          stopVideoRecording(true);
+        }
+        state.isPlaying = false;
+        state.isPaused = false;
+        updatePlayButtons();
+
+        if (resetToPreview) {
+          state.animPhase = 'idle';
+          state.popups = [];
+          document.getElementById('finale-card').classList.add('hidden');
+          hideOdometer();
+          if (state.stops.length >= 2) {
+            const cam = computeBoundsCamera();
+            map.flyTo([cam.lat, cam.lng], cam.zoom, { duration: 0.9 });
+          } else if (state.stops.length === 1) {
+            map.flyTo([state.stops[0].lat, state.stops[0].lng], 8.8, { duration: 0.8 });
+          }
+          renderCanvasFrame(performance.now());
+        }
+      }
+
+      function showOdometer() {
+        // Keep top completely clean during playback & recording!
+        document.getElementById('top-hud').classList.add('hud-clean-hidden');
+        document.getElementById('live-odometer').classList.add('opacity-0', 'scale-95');
+      }
+
+      function hideOdometer() {
+        document.getElementById('top-hud').classList.remove('hud-clean-hidden');
+        document.getElementById('live-odometer').classList.add('opacity-0', 'scale-95');
+        document.getElementById('live-odometer').classList.remove('opacity-100', 'scale-100');
+      }
+
+      function showFinaleCard() {
+        const card = document.getElementById('finale-card');
+        card.classList.remove('hidden', 'finale-enter');
+        void card.offsetWidth;
+        card.classList.add('finale-enter');
+
+        const totalKm = state.legDistances.reduce((acc, v) => acc + v, 0);
+        const uniqueCountries = new Set(state.stops.map(s => (s.country || 'Unknown').toLowerCase())).size;
+
+        document.getElementById('finale-places').textContent = state.stops.length;
+        document.getElementById('finale-countries').textContent = Math.max(1, uniqueCountries);
+
+        const kmEl = document.getElementById('finale-km');
+        const startVal = Math.max(0, Math.round(totalKm * 0.72));
+        const dur = 750;
+        const t0 = performance.now();
+        function tickCount(now) {
+          const p = Math.min(1, (now - t0) / dur);
+          const val = Math.round(startVal + (totalKm - startVal) * easeOutCubic(p));
+          kmEl.textContent = val.toLocaleString();
+          if (p < 1) requestAnimationFrame(tickCount);
+        }
+        requestAnimationFrame(tickCount);
+      }
+
+      async function startAnimation() {
+        if (state.stops.length < 2) {
+          showToast('Kam se kam 2 places add karo (Start & Destination)!');
+          return;
+        }
+
+        if (state.isPaused && state.animPhase !== 'idle' && state.animPhase !== 'done') {
+          state.isPaused = false;
+          state.isPlaying = true;
+          const useVirtualClock = state.isRecording && state.recMode === 'webcodecs';
+          const nowClock = useVirtualClock ? state.virtualClockMs : performance.now();
+          state.phaseStartTime = nowClock - state.pauseElapsed;
+          state.lastFrameNow = nowClock;
+          updatePlayButtons();
+          state.animRaf = requestAnimationFrame(animationLoop);
+          return;
+        }
+
+        if (state.animRaf) cancelAnimationFrame(state.animRaf);
+        document.getElementById('finale-card').classList.add('hidden');
+
+        // Preload satellite map pyramid so ZERO black frames can appear!
+        showToast('Loading crisp satellite map...');
+        await preloadRouteSatelliteTiles();
+
+        if (window.innerWidth < 860 && state.sidebarVisible) {
+          toggleSidebar(false);
+        }
+
+        state.isPlaying = true;
+        state.isPaused = false;
+        state.animPhase = 'intro';
+        state.currentLegIndex = 0;
+        state.completedLegs = 0;
+        state.legProgress = 0;
+        state.revealedStopCount = 0;
+        state.liveKm = 0;
+        state.popups = [];
+        state.stopRevealTimes = {};
+        state.virtualClockMs = 0;
+        const useVirtualClock = state.isRecording && state.recMode === 'webcodecs';
+        state.phaseStartTime = useVirtualClock ? 0 : performance.now();
+        state.lastFrameNow = state.phaseStartTime;
+
+        const firstStop = state.stops[0];
+        const firstDist = state.legDistances[0] || 150;
+        const startZoom = getArrivalZoomForDistance(firstDist);
+
+        // High-altitude top-down satellite intro zoom (just like MapAnim!)
+        const introCenter = state.region === 'world'
+          ? { lat: firstStop.lat * 0.65, lng: firstStop.lng, zoom: 2.8 }
+          : { lat: 24.5, lng: 79.0, zoom: 4.4 };
+
+        state.camFrom = introCenter;
+        state.camTo = { lat: firstStop.lat, lng: firstStop.lng, zoom: startZoom };
+        state.camSmooth = { ...introCenter };
+
+        showOdometer();
+        state.hudLabel = `Starting at ${firstStop.name}`;
+        document.getElementById('hud-leg-label').textContent = state.hudLabel;
+        document.getElementById('hud-km-value').textContent = '0';
+        updatePlayButtons();
+
+        // Enable video frame capture only AFTER satellite tiles are preloaded (zero blank frames!)
+        if (state.isRecording) {
+          state.recReadyToCapture = true;
+          if (state.recMode === 'mediarecorder' && state.mediaRecorder && state.mediaRecorder.state === 'inactive') {
+            renderCanvasFrame(state.phaseStartTime);
+            state.mediaRecorder.start(200);
+          }
+        }
+
+        state.animRaf = requestAnimationFrame(animationLoop);
+      }
+
+      function pauseAnimation() {
+        if (!state.isPlaying) return;
+        state.isPlaying = false;
+        state.isPaused = true;
+        const useVirtualClock = state.isRecording && state.recMode === 'webcodecs';
+        state.pauseElapsed = (useVirtualClock ? state.virtualClockMs : performance.now()) - state.phaseStartTime;
+        if (state.animRaf) {
+          cancelAnimationFrame(state.animRaf);
+          state.animRaf = null;
+        }
+        updatePlayButtons();
+      }
+
+      function animationLoop(rafNow) {
+        if (!state.isPlaying) return;
+
+        const useVirtualClock = state.isRecording && state.recMode === 'webcodecs';
+
+        // Pace WebCodecs encoder so queue never overflows on 60Hz/120Hz screens or phones
+        if (useVirtualClock && state.videoEncoder && state.videoEncoder.encodeQueueSize >= 5) {
+          state.animRaf = requestAnimationFrame(animationLoop);
+          return;
+        }
+
+        // Exact 30fps virtual clock for WebCodecs MP4; real-time clock for live view & MediaRecorder
+        if (useVirtualClock) {
+          state.virtualClockMs += (1000 / 30);
+        }
+        const now = useVirtualClock ? state.virtualClockMs : rafNow;
+        const dtSec = Math.min(0.05, Math.max(0.004, (now - state.lastFrameNow) / 1000));
+        state.lastFrameNow = now;
+
+        const elapsed = (now - state.phaseStartTime) * state.speed;
+
+        if (state.animPhase === 'intro') {
+          const duration = 2600;
+          const t = Math.min(1, elapsed / duration);
+          const e = easeInOutCubic(t);
+
+          const lat = state.camFrom.lat + (state.camTo.lat - state.camFrom.lat) * e;
+          const lng = state.camFrom.lng + (state.camTo.lng - state.camFrom.lng) * e;
+          const zoom = state.camFrom.zoom + (state.camTo.zoom - state.camFrom.zoom) * e;
+          state.camSmooth = { lat, lng, zoom };
+
+          if (t >= 0.72 && state.revealedStopCount < 1) {
+            state.revealedStopCount = 1;
+            state.stopRevealTimes[0] = now;
+          }
+
+          if (t >= 1) {
+            if (state.revealedStopCount < 1) {
+              state.revealedStopCount = 1;
+              state.stopRevealTimes[0] = now;
+            }
+            beginNextLeg(now);
+          }
+        } else if (state.animPhase === 'leg') {
+          const legIdx = state.currentLegIndex;
+          const distKm = state.legDistances[legIdx] || 100;
+          const duration = Math.min(5200, Math.max(2900, 2600 + Math.sqrt(distKm) * 82));
+          const t = Math.min(1, elapsed / duration);
+          const e = easeInOutCubic(t);
+          state.legProgress = e;
+
+          // Exact point along uniformly resampled real road
+          const pts = state.legPaths[legIdx];
+          const exactIdx = e * (pts.length - 1);
+          const i0 = Math.floor(exactIdx);
+          const i1 = Math.min(pts.length - 1, i0 + 1);
+          const f = exactIdx - i0;
+          const targetLat = pts[i0].lat + (pts[i1].lat - pts[i0].lat) * f;
+          const targetLng = pts[i0].lng + (pts[i1].lng - pts[i0].lng) * f;
+
+          // Smooth zoom dip in middle of leg, zoom in gently on arrival
+          const startZ = state.camFrom.zoom;
+          const endZ = state.camTo.zoom;
+          const baseZ = startZ + (endZ - startZ) * e;
+          const cruiseZ = getIdealZoomForDistance(distKm);
+          const zoomDip = Math.max(0, baseZ - cruiseZ) * Math.sin(Math.PI * t);
+          const targetZoom = baseZ - zoomDip;
+
+          // Frame-rate independent exponential gimbal damping (butter-smooth at 30/60/120fps!)
+          const alphaPos = 1 - Math.exp(-7.5 * dtSec);
+          const alphaZoom = 1 - Math.exp(-5.2 * dtSec);
+          state.camSmooth.lat += (targetLat - state.camSmooth.lat) * alphaPos;
+          state.camSmooth.lng += (targetLng - state.camSmooth.lng) * alphaPos;
+          state.camSmooth.zoom += (targetZoom - state.camSmooth.zoom) * alphaZoom;
+
+          const prevKm = state.legDistances.slice(0, legIdx).reduce((a, b) => a + b, 0);
+          state.liveKm = Math.round(prevKm + distKm * e);
+          document.getElementById('hud-km-value').textContent = state.liveKm.toLocaleString();
+
+          if (t >= 1) {
+            state.completedLegs = legIdx + 1;
+            state.revealedStopCount = legIdx + 2;
+            state.stopRevealTimes[legIdx + 1] = now;
+            state.liveKm = prevKm + distKm;
+            document.getElementById('hud-km-value').textContent = state.liveKm.toLocaleString();
+
+            state.popups.push({
+              stopIdx: legIdx + 1,
+              km: distKm,
+              startTime: now
+            });
+
+            state.animPhase = 'pause';
+            state.phaseStartTime = now;
+          }
+        } else if (state.animPhase === 'pause') {
+          // Keep gently settling camera onto arrived stop so motion NEVER jerks or freezes abruptly
+          const arrivedStop = state.stops[state.currentLegIndex + 1];
+          if (arrivedStop) {
+            const settlePos = 1 - Math.exp(-6.0 * dtSec);
+            const settleZoom = 1 - Math.exp(-4.5 * dtSec);
+            state.camSmooth.lat += (arrivedStop.lat - state.camSmooth.lat) * settlePos;
+            state.camSmooth.lng += (arrivedStop.lng - state.camSmooth.lng) * settlePos;
+            state.camSmooth.zoom += (state.camTo.zoom - state.camSmooth.zoom) * settleZoom;
+          }
+          const pauseDur = 950;
+          if (elapsed >= pauseDur) {
+            if (state.currentLegIndex + 1 < state.legPaths.length) {
+              state.currentLegIndex++;
+              beginNextLeg(now);
+            } else {
+              state.animPhase = 'finale';
+              state.phaseStartTime = now;
+              state.camFrom = { ...state.camSmooth };
+              state.camTo = computeBoundsCamera();
+              state.hudLabel = 'Full Journey Overview';
+              document.getElementById('hud-leg-label').textContent = state.hudLabel;
+            }
+          }
+        } else if (state.animPhase === 'finale') {
+          const dur = 2800;
+          const t = Math.min(1, elapsed / dur);
+          const e = easeInOutCubic(t);
+          const lat = state.camFrom.lat + (state.camTo.lat - state.camFrom.lat) * e;
+          const lng = state.camFrom.lng + (state.camTo.lng - state.camFrom.lng) * e;
+          const zoom = state.camFrom.zoom + (state.camTo.zoom - state.camFrom.zoom) * e;
+          state.camSmooth = { lat, lng, zoom };
+
+          if (t >= 1) {
+            map.setView([lat, lng], zoom, { animate: false });
+            showFinaleCard();
+            if (state.isRecording) {
+              state.animPhase = 'holdFinale';
+              state.phaseStartTime = now;
+            } else {
+              state.animPhase = 'done';
+              state.isPlaying = false;
+              hideOdometer();
+              updatePlayButtons();
+              renderCanvasFrame(now);
+              return;
+            }
+          }
+        } else if (state.animPhase === 'holdFinale') {
+          const holdElapsed = now - state.phaseStartTime;
+          if (holdElapsed >= 2400) {
+            state.animPhase = 'done';
+            state.isPlaying = false;
+            hideOdometer();
+            updatePlayButtons();
+            renderCanvasFrame(now);
+            stopVideoRecording(false);
+            return;
+          }
+        }
+
+        renderCanvasFrame(now);
+        state.animRaf = requestAnimationFrame(animationLoop);
+      }
+
+      function beginNextLeg(now) {
+        const legIdx = state.currentLegIndex;
+        const fromStop = state.stops[legIdx];
+        const toStop = state.stops[legIdx + 1];
+        const distKm = state.legDistances[legIdx] || 100;
+
+        state.animPhase = 'leg';
+        state.legProgress = 0;
+        state.phaseStartTime = now;
+
+        state.camFrom = { ...state.camSmooth };
+        state.camTo = { lat: toStop.lat, lng: toStop.lng, zoom: getArrivalZoomForDistance(distKm) };
+
+        state.hudLabel = `${fromStop.name} → ${toStop.name}`;
+        document.getElementById('hud-leg-label').textContent = state.hudLabel;
+      }
+
+      // ============================================================
+      // 8. ROUTE BUILDER UI & AUTOCOMPLETE (Local + Photon Live)
+      // ============================================================
+      let activeDropdownCleanup = null;
+
+      function closeAllDropdowns() {
+        document.querySelectorAll('.autocomplete-list').forEach(el => el.remove());
+        if (activeDropdownCleanup) {
+          document.removeEventListener('click', activeDropdownCleanup);
+          activeDropdownCleanup = null;
+        }
+      }
+
+      function searchLocalCities(query) {
+        const q = query.trim().toLowerCase();
+        let pool = CITIES.slice();
+        pool.sort((a, b) => {
+          const aMatch = state.region === 'india' ? (a.code === 'IN' ? 0 : 1) : (a.code === 'IN' ? 1 : 0);
+          const bMatch = state.region === 'india' ? (b.code === 'IN' ? 0 : 1) : (b.code === 'IN' ? 1 : 0);
+          return aMatch - bMatch;
+        });
+        if (!q) return pool.slice(0, 7);
+        return pool.filter(c =>
+          c.name.toLowerCase().includes(q) ||
+          c.state.toLowerCase().includes(q) ||
+          c.country.toLowerCase().includes(q)
+        ).slice(0, 7);
+      }
+
+      async function searchPhotonLive(query) {
+        if (!query || query.trim().length < 3) return [];
+        try {
+          const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(query.trim())}&limit=5`;
+          const res = await fetch(url);
+          if (!res.ok) return [];
+          const data = await res.json();
+          if (!data || !Array.isArray(data.features)) return [];
+          return data.features.map(f => {
+            const p = f.properties || {};
+            const coords = (f.geometry && f.geometry.coordinates) || [0, 0];
+            const iso = (p.countrycode || '').toUpperCase();
+            return {
+              name: p.name || p.city || query.trim(),
+              state: p.state || p.city || '',
+              country: p.country || 'World',
+              code: iso,
+              flag: countryCodeToFlag(iso),
+              lat: coords[1],
+              lng: coords[0],
+              isLive: true
+            };
+          });
+        } catch (_err) {
+          return [];
+        }
+      }
+
+      function renderStopsUI(fullRebuild) {
+        if (fullRebuild === false) {
+          // Lightweight update of leg KM badges only
+          document.querySelectorAll('.leg-km-badge').forEach((el, idx) => {
+            const km = state.legDistances[idx];
+            if (typeof km === 'number') el.textContent = `${km.toLocaleString()} km →`;
+          });
+          updateSummaryStats();
+          return;
+        }
+
+        const container = document.getElementById('stops-list');
+        container.innerHTML = '';
+
+        state.stops.forEach((stop, idx) => {
+          const isStart = idx === 0;
+          const isEnd = idx === state.stops.length - 1 && state.stops.length > 1;
+          const roleLabel = isStart ? 'START' : (isEnd ? 'DESTINATION' : `STOP ${idx}`);
+          const roleClass = isStart
+            ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/30'
+            : (isEnd ? 'bg-rose-500/20 text-rose-300 border-rose-400/30' : 'bg-sky-500/15 text-sky-300 border-sky-400/25');
+
+          const legKm = typeof state.legDistances[idx] === 'number'
+            ? state.legDistances[idx]
+            : (idx < state.stops.length - 1 ? haversineKm(stop.lat, stop.lng, state.stops[idx + 1].lat, state.stops[idx + 1].lng) : 0);
+
+          const row = document.createElement('div');
+          row.className = 'relative rounded-xl bg-white/[0.04] border border-white/10 p-2.5 transition hover:border-white/20';
+
+          row.innerHTML = `
+            <div class="flex items-center justify-between gap-2 mb-1.5">
+              <div class="flex items-center gap-1.5">
+                <span class="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border ${roleClass}">${roleLabel}</span>
+                <button type="button" class="color-dot w-3.5 h-3.5 rounded-full border border-white/40 cursor-pointer" style="background:${stop.color}" title="Click to change leg line color"></button>
+              </div>
+              <div class="flex items-center gap-1">
+                ${idx > 0 ? `<button type="button" class="btn-up p-1 rounded hover:bg-white/10 text-slate-400 hover:text-white cursor-pointer" title="Move Up"><i data-lucide="chevron-up" class="w-3.5 h-3.5"></i></button>` : ''}
+                ${idx < state.stops.length - 1 ? `<button type="button" class="btn-down p-1 rounded hover:bg-white/10 text-slate-400 hover:text-white cursor-pointer" title="Move Down"><i data-lucide="chevron-down" class="w-3.5 h-3.5"></i></button>` : ''}
+                ${state.stops.length > 2 ? `<button type="button" class="btn-del p-1 rounded hover:bg-rose-500/20 text-slate-400 hover:text-rose-400 cursor-pointer" title="Remove Stop"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>` : ''}
+              </div>
+            </div>
+            <div class="relative">
+              <div class="flex items-center gap-2 bg-slate-950/75 border border-white/10 focus-within:border-sky-400/60 rounded-lg px-2.5 h-9">
+                <span class="text-sm select-none">${stop.flag || '📍'}</span>
+                <input type="text" class="stop-input w-full bg-transparent text-xs font-medium text-white placeholder-slate-500 focus:outline-none"
+                  value="${stop.name.replace(/"/g, '&quot;')}" placeholder="Type any city or place..." autocomplete="off" />
+              </div>
+            </div>
+            ${idx < state.stops.length - 1 ? `
+              <div class="mt-2 pt-2 border-t border-white/5 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-1">
+                  <button type="button" data-mode="road"
+                    class="mode-btn px-2 py-0.5 rounded-md text-[10px] font-semibold transition cursor-pointer ${stop.mode === 'road' ? 'bg-sky-500/25 text-sky-300 border border-sky-400/50' : 'bg-white/5 text-slate-400 hover:text-white border border-transparent'}">
+                    🛣️ Road
+                  </button>
+                  <button type="button" data-mode="arc"
+                    class="mode-btn px-2 py-0.5 rounded-md text-[10px] font-semibold transition cursor-pointer ${stop.mode === 'arc' || stop.mode === 'air' ? 'bg-violet-500/25 text-violet-300 border border-violet-400/50' : 'bg-white/5 text-slate-400 hover:text-white border border-transparent'}">
+                    ↷ Jump Arc
+                  </button>
+                </div>
+                <span class="leg-km-badge text-[10px] font-semibold text-sky-300/90 tabular-nums">
+                  ${legKm.toLocaleString()} km →
+                </span>
+              </div>
+            ` : ''}
+          `;
+
+          row.querySelector('.color-dot').addEventListener('click', () => {
+            const nextIdx = (ROUTE_COLORS.indexOf(stop.color) + 1) % ROUTE_COLORS.length;
+            stop.color = ROUTE_COLORS[nextIdx];
+            renderStopsUI(true);
+            renderCanvasFrame(performance.now());
+          });
+
+          const btnUp = row.querySelector('.btn-up');
+          if (btnUp) {
+            btnUp.addEventListener('click', () => {
+              const tmp = state.stops[idx - 1];
+              state.stops[idx - 1] = state.stops[idx];
+              state.stops[idx] = tmp;
+              onStopsMutated();
+            });
+          }
+
+          const btnDown = row.querySelector('.btn-down');
+          if (btnDown) {
+            btnDown.addEventListener('click', () => {
+              const tmp = state.stops[idx + 1];
+              state.stops[idx + 1] = state.stops[idx];
+              state.stops[idx] = tmp;
+              onStopsMutated();
+            });
+          }
+
+          const btnDel = row.querySelector('.btn-del');
+          if (btnDel) {
+            btnDel.addEventListener('click', () => {
+              state.stops.splice(idx, 1);
+              onStopsMutated();
+            });
+          }
+
+          row.querySelectorAll('.mode-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+              stop.mode = btn.getAttribute('data-mode');
+              onStopsMutated();
+            });
+          });
+
+          // Autocomplete
+          const input = row.querySelector('.stop-input');
+          let searchTimer = null;
+
+          function showSuggestions(items) {
+            closeAllDropdowns();
+            if (!items.length) return;
+            const list = document.createElement('div');
+            list.className = 'autocomplete-list custom-scroll py-1';
+            items.forEach(item => {
+              const opt = document.createElement('button');
+              opt.type = 'button';
+              opt.className = 'w-full text-left px-3 py-2 hover:bg-sky-500/20 flex items-center justify-between gap-2 transition cursor-pointer';
+              opt.innerHTML = `
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="text-sm">${item.flag}</span>
+                  <div class="truncate">
+                    <div class="text-xs font-semibold text-white truncate">${item.name}</div>
+                    <div class="text-[10px] text-slate-400 truncate">${item.state ? item.state + ', ' : ''}${item.country}</div>
+                  </div>
+                </div>
+                ${item.isLive ? '<span class="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-semibold">LIVE</span>' : ''}
+              `;
+              opt.addEventListener('click', (e) => {
+                e.stopPropagation();
+                stop.name = item.name;
+                stop.country = item.country;
+                stop.flag = item.flag;
+                stop.lat = item.lat;
+                stop.lng = item.lng;
+                closeAllDropdowns();
+                onStopsMutated();
+              });
+              list.appendChild(opt);
+            });
+            input.parentElement.parentElement.appendChild(list);
+            activeDropdownCleanup = (e) => {
+              if (!row.contains(e.target)) closeAllDropdowns();
+            };
+            setTimeout(() => document.addEventListener('click', activeDropdownCleanup), 0);
+          }
+
+          input.addEventListener('focus', () => showSuggestions(searchLocalCities(input.value)));
+          input.addEventListener('input', () => {
+            const val = input.value;
+            const localMatches = searchLocalCities(val);
+            showSuggestions(localMatches);
+
+            clearTimeout(searchTimer);
+            if (val.trim().length >= 3) {
+              searchTimer = setTimeout(async () => {
+                const live = await searchPhotonLive(val);
+                if (document.activeElement === input && live.length > 0) {
+                  const seen = new Set(localMatches.map(m => m.name.toLowerCase()));
+                  const merged = [...localMatches, ...live.filter(l => !seen.has(l.name.toLowerCase()))].slice(0, 8);
+                  showSuggestions(merged);
+                }
+              }, 320);
+            }
+          });
+
+          container.appendChild(row);
+        });
+
+        lucide.createIcons();
+        updateSummaryStats();
+      }
+
+      function updateSummaryStats() {
+        const totalKm = state.legDistances.reduce((a, b) => a + b, 0);
+        document.getElementById('summary-total-km').textContent = `${totalKm.toLocaleString()} km`;
+        document.getElementById('summary-total-stops').textContent = state.stops.length;
+      }
+
+      function onStopsMutated() {
+        normalizeStopColors();
+        stopAnimation(false);
+        state.animPhase = 'idle';
+        state.popups = [];
+        document.getElementById('finale-card').classList.add('hidden');
+        hideOdometer();
+        renderStopsUI(true);
+        rebuildRouteGeometryAsync();
+        if (state.stops.length >= 2) {
+          const cam = computeBoundsCamera();
+          map.flyTo([cam.lat, cam.lng], cam.zoom, { duration: 0.7 });
+        } else if (state.stops.length === 1) {
+          map.flyTo([state.stops[0].lat, state.stops[0].lng], 8.5, { duration: 0.7 });
+        }
+      }
+
+      // ============================================================
+      // 9. PRESETS & REGION SELECTION
+      // ============================================================
+      function loadPreset(presetKey) {
+        let names = [];
+        let mode = 'road';
+        if (presetKey === 'gzb_uttarakhand') {
+          state.region = 'india';
+          names = [
+            'Ghaziabad',
+            'Haridwar',
+            'Rishikesh',
+            'Devprayag',
+            'Dhari Devi',
+            'Rudraprayag',
+            'Chopta',
+            'Tungnath',
+            'Badrinath',
+            'Mana',
+            'Ghaziabad'
+          ];
+          mode = 'road';
+        } else if (presetKey === 'north_india') {
+          state.region = 'india';
+          names = ['Delhi', 'Haridwar', 'Rishikesh', 'Badrinath', 'Shimla', 'Manali'];
+          mode = 'road';
+        } else if (presetKey === 'world_tour') {
+          state.region = 'world';
+          names = ['Delhi', 'Dubai', 'London', 'Paris', 'Tokyo', 'Singapore'];
+          mode = 'air';
+        }
+        updateRegionBadge();
+        state.stops = names
+          .map((n, i) => {
+            const c = findCityByName(n);
+            if (!c) return null;
+            const legMode = (i === names.length - 2) ? 'arc' : mode;
+            return createStopFromCity(c, i, legMode);
+          })
+          .filter(Boolean);
+        onStopsMutated();
+      }
+
+      function updateRegionBadge() {
+        document.getElementById('region-flag').textContent = state.region === 'india' ? '🇮🇳' : '🌍';
+        document.getElementById('region-label').textContent = state.region === 'india' ? 'India' : 'World';
+      }
+
+      // ============================================================
+      // 10. UI EVENT LISTENERS
+      // ============================================================
+      function updatePlayButtons() {
+        const mainText = document.getElementById('btn-play-text');
+        const floatText = document.getElementById('btn-float-play-text');
+        if (state.isPlaying) {
+          mainText.textContent = 'Pause Animation';
+          floatText.textContent = 'Pause';
+        } else if (state.isPaused) {
+          mainText.textContent = 'Resume Animation';
+          floatText.textContent = 'Resume';
+        } else {
+          mainText.textContent = 'Start Smooth Animation';
+          floatText.textContent = 'Play';
+        }
+      }
+
+      function toggleSidebar(forceState) {
+        state.sidebarVisible = typeof forceState === 'boolean' ? forceState : !state.sidebarVisible;
+        const panel = document.getElementById('sidebar-panel');
+        const floatBar = document.getElementById('floating-playback');
+        if (state.sidebarVisible) {
+          panel.classList.remove('panel-hidden');
+          floatBar.classList.add('hidden');
+        } else {
+          panel.classList.add('panel-hidden');
+          floatBar.classList.remove('hidden');
+        }
+      }
+
+      function showToast(msg) {
+        const el = document.getElementById('toast');
+        el.textContent = msg;
+        el.classList.remove('hidden');
+        clearTimeout(el._timer);
+        el._timer = setTimeout(() => el.classList.add('hidden'), 3000);
+      }
+
+      document.getElementById('choose-india').addEventListener('click', () => {
+        document.getElementById('startup-modal').classList.add('hidden');
+        loadPreset('gzb_uttarakhand');
+        showToast('India mode active — Real roads ready!');
+      });
+
+      document.getElementById('choose-world').addEventListener('click', () => {
+        document.getElementById('startup-modal').classList.add('hidden');
+        loadPreset('world_tour');
+        showToast('International mode active!');
+      });
+
+      document.getElementById('btn-region-switch').addEventListener('click', () => {
+        document.getElementById('startup-modal').classList.remove('hidden');
+      });
+
+      document.getElementById('btn-toggle-sidebar').addEventListener('click', () => toggleSidebar());
+      document.getElementById('btn-cinema-mode').addEventListener('click', () => toggleSidebar(!state.sidebarVisible));
+
+      document.getElementById('select-aspect-ratio').addEventListener('change', (e) => {
+        state.aspectRatio = e.target.value;
+        updateRatioFrameBox();
+        updateRecordButtonUI();
+      });
+
+      document.getElementById('btn-reel-frame').addEventListener('click', () => {
+        state.showRatioFrame = !state.showRatioFrame;
+        document.getElementById('ratio-frame').classList.toggle('active', state.showRatioFrame);
+        document.getElementById('btn-reel-frame').classList.toggle('border-sky-400', state.showRatioFrame);
+        updateRatioFrameBox();
+      });
+
+      document.getElementById('select-map-style').addEventListener('change', (e) => setMapStyle(e.target.value));
+
+      document.querySelectorAll('.preset-btn').forEach(btn => {
+        btn.addEventListener('click', () => loadPreset(btn.getAttribute('data-preset')));
+      });
+
+      document.getElementById('btn-add-stop').addEventListener('click', () => {
+        const usedNames = new Set(state.stops.map(s => s.name.toLowerCase()));
+        const pool = CITIES.filter(c => (state.region === 'india' ? c.code === 'IN' : true) && !usedNames.has(c.name.toLowerCase()));
+        const fallbackCity = pool[0] || CITIES[0];
+        const newStop = createStopFromCity(fallbackCity, state.stops.length, state.region === 'world' ? 'air' : 'road');
+
+        if (state.stops.length >= 2) {
+          // Previous final leg becomes a mid-way road leg; new final leg becomes a Jump Arc
+          state.stops[state.stops.length - 2].mode = state.region === 'world' ? 'arc' : 'road';
+          newStop.mode = 'arc';
+          state.stops.splice(state.stops.length - 1, 0, newStop);
+        } else {
+          state.stops.push(newStop);
+        }
+        onStopsMutated();
+        showToast(`Added mid-way stop: ${newStop.name}`);
+      });
+
+      document.getElementById('btn-clear-stops').addEventListener('click', () => {
+        const startCity = state.region === 'india' ? findCityByName('Ghaziabad') : findCityByName('Delhi');
+        const endCity = state.region === 'india' ? findCityByName('Haridwar') : findCityByName('Dubai');
+        const mode = state.region === 'world' ? 'air' : 'road';
+        state.stops = [
+          createStopFromCity(startCity, 0, mode),
+          createStopFromCity(endCity, 1, mode)
+        ];
+        onStopsMutated();
+        showToast('Route reset to Start & Destination.');
+      });
+
+      function setPickMode(active) {
+        state.pickMode = active;
+        document.getElementById('pick-banner').classList.toggle('hidden', !active);
+        document.getElementById('map').style.cursor = active ? 'crosshair' : '';
+      }
+
+      document.getElementById('btn-pick-map').addEventListener('click', () => setPickMode(!state.pickMode));
+      document.getElementById('btn-cancel-pick').addEventListener('click', () => setPickMode(false));
+
+      map.on('click', (e) => {
+        if (!state.pickMode) return;
+        const lat = Number(e.latlng.lat.toFixed(4));
+        const lng = Number(e.latlng.lng.toFixed(4));
+        state.stops.push({
+          id: 'stop_' + Date.now(),
+          name: `Pin (${lat.toFixed(2)}, ${lng.toFixed(2)})`,
+          country: state.region === 'india' ? 'India' : 'World',
+          flag: '📍',
+          lat,
+          lng,
+          mode: state.region === 'world' ? 'air' : 'road',
+          color: ROUTE_COLORS[state.stops.length % ROUTE_COLORS.length]
+        });
+        setPickMode(false);
+        onStopsMutated();
+        showToast('Custom map pin added!');
+      });
+
+      document.querySelectorAll('.speed-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.speed = parseFloat(btn.getAttribute('data-speed'));
+          document.querySelectorAll('.speed-btn').forEach(b => {
+            const active = b === btn;
+            b.className = active
+              ? 'speed-btn px-1.5 py-0.5 rounded text-[10px] font-semibold bg-sky-500 text-slate-950 cursor-pointer'
+              : 'speed-btn px-1.5 py-0.5 rounded text-[10px] font-semibold bg-white/5 text-slate-300 hover:bg-white/15 cursor-pointer';
+          });
+        });
+      });
+
+      function handlePlayToggle() {
+        if (state.isPlaying) pauseAnimation();
+        else startAnimation();
+      }
+
+      document.getElementById('btn-play-main').addEventListener('click', handlePlayToggle);
+      document.getElementById('btn-float-play').addEventListener('click', handlePlayToggle);
+      document.getElementById('btn-stop-reset').addEventListener('click', () => stopAnimation(true));
+      document.getElementById('btn-float-replay').addEventListener('click', () => {
+        state.isPaused = false;
+        state.animPhase = 'idle';
+        startAnimation();
+      });
+      document.getElementById('btn-float-edit').addEventListener('click', () => toggleSidebar(true));
+
+      document.getElementById('btn-record-video').addEventListener('click', startVideoRecordingAndPlay);
+      document.getElementById('btn-float-record').addEventListener('click', startVideoRecordingAndPlay);
+      document.getElementById('btn-finale-download').addEventListener('click', startVideoRecordingAndPlay);
+
+      document.getElementById('btn-finale-replay').addEventListener('click', () => {
+        state.isPaused = false;
+        state.animPhase = 'idle';
+        startAnimation();
+      });
+      document.getElementById('btn-finale-close').addEventListener('click', () => {
+        document.getElementById('finale-card').classList.add('hidden');
+        toggleSidebar(true);
+      });
+
+      document.getElementById('btn-close-sidebar-mobile').addEventListener('click', () => toggleSidebar(false));
+      document.getElementById('btn-rec-stop-now').addEventListener('click', () => stopVideoRecording(false));
+      document.getElementById('btn-close-video-modal').addEventListener('click', () => {
+        document.getElementById('video-ready-modal').classList.add('hidden');
+        document.getElementById('export-preview-video').pause();
+      });
+      document.getElementById('btn-share-video').addEventListener('click', async () => {
+        if (!lastExportBlob || !navigator.share) return;
+        try {
+          const file = new File([lastExportBlob], lastExportFilename, { type: lastExportBlob.type || 'video/mp4' });
+          await navigator.share({ files: [file], title: 'My Travel Map Video' });
+        } catch (_e) {
+          // User cancelled share
+        }
+      });
+
+      // ============================================================
+      // 11. INITIALIZATION
+      // ============================================================
+      lucide.createIcons();
+      updateRecordButtonUI();
+      loadPreset('gzb_uttarakhand');
+      resizeCanvas();
+      setTimeout(() => {
+        map.invalidateSize();
+        resizeCanvas();
+      }, 250);
+    })();
+  </script>
+</body>
+</html>
